@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-paper: #f4f4f0;
+  --color-ink: #171c19;
+  --color-muted: #626b65;
+  --color-rule: #d8ddd7;
+  --color-surface: #ffffff;
+  --color-forest: #1d6647;
+  --color-forest-dark: #154e36;
+  --color-pale: #e8f2eb;
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input, select { font: inherit; }
+button:not(:disabled), select { cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid #27855e;
+  outline-offset: 3px;
+}
+
+@layer components {
+  .panel { @apply rounded-xl border border-rule bg-surface shadow-[0_2px_4px_rgba(23,28,25,0.035)]; }
+  .button { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rule bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-50; }
+  .button-primary { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-forest bg-forest px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-forest-dark disabled:cursor-not-allowed disabled:opacity-50; }
+  .field { @apply min-h-10 w-full rounded-lg border border-rule bg-surface px-3 py-2 text-sm text-ink placeholder:text-zinc-400; }
+  .field-label { @apply grid gap-1.5 text-sm font-medium text-ink; }
+  .eyebrow { @apply text-[11px] font-bold tracking-[0.16em] text-forest uppercase; }
+  .nav-link { @apply flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-zinc-400 transition-colors hover:bg-white/7 hover:text-white; }
+  .nav-link.active { @apply bg-forest text-white shadow-sm; }
+  .status-pill { @apply inline-flex items-center gap-1.5 rounded-full bg-pale px-2.5 py-1 text-xs font-semibold text-forest-dark; }
+  .data-table { @apply w-full border-collapse text-left text-sm; }
+  .data-table th { @apply whitespace-nowrap border-y border-rule bg-paper/65 px-5 py-3 text-[11px] font-semibold tracking-[0.09em] text-muted uppercase; }
+  .data-table td { @apply whitespace-nowrap border-b border-rule/70 px-5 py-4; }
+  .data-table tr:last-child td { @apply border-b-0; }
+}

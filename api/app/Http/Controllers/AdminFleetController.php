@@ -1,0 +1,249 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Driver;
+use App\Models\FarePreset;
+use App\Models\FleetSetting;
+use App\Models\Trip;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class AdminFleetController extends Controller
+{
+    public function overview(Request $request): JsonResponse
+    {
+        $period = (int) ($request->validate(['period' => ['sometimes', 'integer', Rule::in([7, 30])]])['period'] ?? 7);
+        $period = in_array($period, [7, 30], true) ? $period : 7;
+        $today = CarbonImmutable::now('Asia/Yangon')->startOfDay();
+        $start = $today->subDays($period - 1);
+        $query = Trip::query()
+            ->where('ended_at', '>=', $start->utc())
+            ->where('ended_at', '<', $today->addDay()->utc());
+        $totals = (clone $query)->selectRaw('COALESCE(SUM(total_mmk), 0) as revenue_mmk, COUNT(*) as trip_count, COUNT(DISTINCT driver_id) as active_drivers, COALESCE(SUM(distance_m), 0) as distance_m')->first();
+        $days = (clone $query)
+            ->selectRaw("date(ended_at, '+6 hours', '+30 minutes') as day, SUM(total_mmk) as total")
+            ->groupBy('day')->get()->keyBy('day');
+        $daily = [];
+        for ($index = 0; $index < $period; $index++) {
+            $date = $start->addDays($index)->toDateString();
+            $daily[] = ['date' => $date, 'total_mmk' => (int) ($days->get($date)->total ?? 0)];
+        }
+
+        return response()->json([
+            'totals' => [
+                'revenue_mmk' => (int) $totals->revenue_mmk,
+                'trip_count' => (int) $totals->trip_count,
+                'active_drivers' => (int) $totals->active_drivers,
+                'distance_m' => (int) $totals->distance_m,
+                'driver_count' => Driver::count(),
+            ],
+            'daily' => $daily,
+            'recent_trips' => (clone $query)->with('driver:id,name,registration')->latest('ended_at')->limit(6)->get(),
+        ]);
+    }
+
+    public function drivers(Request $request): JsonResponse
+    {
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
+        $drivers = Driver::query()
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%$search%")
+                    ->orWhere('phone', 'like', "%$search%")
+                    ->orWhere('registration', 'like', "%$search%");
+            }))
+            ->orderBy('name')->get();
+
+        return response()->json($drivers);
+    }
+
+    public function createDriver(Request $request): JsonResponse
+    {
+        $data = $request->validate($this->driverRules());
+        $data['name'] = trim($data['name'] ?? '') ?: $data['phone'];
+        $data['login_phone'] = Driver::normalizePhone($data['phone']);
+        $this->validateLoginPhone($data['login_phone']);
+        $data['password'] = Hash::make($data['password']);
+        $data['enabled'] = true;
+
+        return response()->json(Driver::create($data)->fresh(), 201);
+    }
+
+    public function driver(Driver $driver): JsonResponse
+    {
+        return response()->json($driver);
+    }
+
+    public function updateDriver(Request $request, Driver $driver): JsonResponse
+    {
+        $data = $request->validate($this->driverRules($driver, true));
+        if (array_key_exists('name', $data) && blank($data['name'])) {
+            $data['name'] = $data['phone'] ?? $driver->phone ?? $driver->name;
+        }
+        if (array_key_exists('phone', $data)) {
+            $data['login_phone'] = Driver::normalizePhone($data['phone']);
+            $this->validateLoginPhone($data['login_phone'], $driver);
+        }
+        if (isset($data['password'])) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+
+        DB::transaction(function () use ($driver, $data) {
+            $revoke = array_key_exists('password', $data)
+                || (isset($data['login_phone']) && $data['login_phone'] !== $driver->login_phone);
+            $driver->update($data);
+            if (! $driver->enabled || $revoke) {
+                $driver->tokens()->delete();
+            }
+        });
+
+        return response()->json($driver->fresh());
+    }
+
+    public function deleteDriver(Driver $driver): JsonResponse
+    {
+        DB::transaction(function () use ($driver) {
+            $driver->tokens()->delete();
+            $driver->update(['login_phone' => null, 'password' => null, 'enabled' => false]);
+            $driver->delete();
+        });
+
+        return response()->json(['message' => 'Driver deleted. Trip history is retained.']);
+    }
+
+    public function extraCharges(): JsonResponse
+    {
+        return response()->json(DB::table('extra_charge_presets')->orderBy('label')->get());
+    }
+
+    public function createExtraCharge(Request $request): JsonResponse
+    {
+        $data = $request->validate($this->extraChargeRules());
+        $id = DB::table('extra_charge_presets')->insertGetId([
+            ...$data, 'enabled' => $data['enabled'] ?? true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return response()->json(DB::table('extra_charge_presets')->find($id), 201);
+    }
+
+    public function updateExtraCharge(Request $request, int $charge): JsonResponse
+    {
+        abort_unless(DB::table('extra_charge_presets')->where('id', $charge)->exists(), 404);
+        $data = $request->validate($this->extraChargeRules());
+        DB::table('extra_charge_presets')->where('id', $charge)->update([...$data, 'updated_at' => now()]);
+
+        return response()->json(DB::table('extra_charge_presets')->find($charge));
+    }
+
+    public function deleteExtraCharge(int $charge): JsonResponse
+    {
+        abort_unless(DB::table('extra_charge_presets')->where('id', $charge)->delete(), 404);
+
+        return response()->json(['message' => 'Extra charge deleted.']);
+    }
+
+    public function trips(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $search = $data['search'] ?? '';
+        $trips = Trip::query()->with('driver:id,name,registration')
+            ->when($search !== '', fn ($query) => $query->whereHas('driver', function ($query) use ($search) {
+                $query->where('name', 'like', "%$search%")->orWhere('registration', 'like', "%$search%");
+            }))
+            ->latest('ended_at')->paginate(20);
+
+        return response()->json($trips);
+    }
+
+    public function trip(Trip $trip): JsonResponse
+    {
+        return response()->json($trip->load('driver:id,name,registration')->makeVisible('route_points'));
+    }
+
+    public function fares(): JsonResponse
+    {
+        return response()->json(FarePreset::orderBy('name')->get());
+    }
+
+    public function createFare(Request $request): JsonResponse
+    {
+        return response()->json(FarePreset::create($request->validate($this->fareRules())), 201);
+    }
+
+    public function updateFare(Request $request, FarePreset $fare): JsonResponse
+    {
+        $fare->update($request->validate($this->fareRules()));
+
+        return response()->json($fare->fresh());
+    }
+
+    public function settings(): JsonResponse
+    {
+        return response()->json(FleetSetting::findOrFail(1));
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'hotline' => ['present', 'nullable', 'string', 'max:40', 'regex:/^[+0-9 ()-]+$/'],
+            'default_fare_id' => ['required', 'integer', 'exists:fare_presets,id'],
+        ]);
+        $settings = FleetSetting::findOrFail(1);
+        $settings->update($data);
+
+        return response()->json($settings->fresh());
+    }
+
+    private function driverRules(?Driver $driver = null, bool $partial = false): array
+    {
+        $required = $partial ? ['sometimes', 'required'] : ['required'];
+
+        return [
+            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'phone' => [...$required, 'string', 'max:40', 'regex:/^[+0-9 ()-]+$/'],
+            'password' => $partial ? ['sometimes', 'nullable', 'string', 'min:8', 'max:128'] : ['required', 'string', 'min:8', 'max:128'],
+            'vehicle_model' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'registration' => ['sometimes', 'nullable', 'string', 'max:40', Rule::unique('drivers')->ignore($driver?->id)],
+            'enabled' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    private function validateLoginPhone(string $phone, ?Driver $driver = null): void
+    {
+        validator(['phone' => $phone], [
+            'phone' => ['required', 'digits_between:7,15', Rule::unique('drivers', 'login_phone')->ignore($driver?->id)],
+        ])->validate();
+    }
+
+    private function extraChargeRules(): array
+    {
+        return [
+            'label' => ['required', 'string', 'max:100'],
+            'amount' => ['required', 'integer', 'min:1', 'max:10000000'],
+            'enabled' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    private function fareRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:100'],
+            'base_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'included_meters' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'per_km' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'per_wait_minute' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'minimum_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'waiting_kph' => ['required', 'integer', 'min:0', 'max:100'],
+            'rounding' => ['required', 'integer', 'min:1', 'max:100000'],
+        ];
+    }
+}

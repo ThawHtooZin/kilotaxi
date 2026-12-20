@@ -1,0 +1,212 @@
+import 'dart:math' as math;
+
+typedef Json = Map<String, dynamic>;
+
+int intValue(dynamic value, [int fallback = 0]) => value is num
+    ? value.toInt()
+    : int.tryParse(value?.toString() ?? '') ?? fallback;
+
+class FareConfig {
+  final int id;
+  final String name;
+  final int baseFare;
+  final int includedMeters;
+  final int perKm;
+  final int perWaitMinute;
+  final int minimumFare;
+  final int waitingKph;
+  final int rounding;
+
+  const FareConfig({
+    this.id = 0,
+    this.name = 'Default',
+    this.baseFare = 1500,
+    this.includedMeters = 1000,
+    this.perKm = 700,
+    this.perWaitMinute = 100,
+    this.minimumFare = 2000,
+    this.waitingKph = 5,
+    this.rounding = 100,
+  });
+
+  factory FareConfig.fromJson(Json json) => FareConfig(
+    id: intValue(json['id']),
+    name: json['name'] as String? ?? 'Default',
+    baseFare: intValue(json['base_fare'], 1500),
+    includedMeters: intValue(json['included_meters'], 1000),
+    perKm: intValue(json['per_km'], 700),
+    perWaitMinute: intValue(json['per_wait_minute'], 100),
+    minimumFare: intValue(json['minimum_fare'], 2000),
+    waitingKph: intValue(json['waiting_kph'], 5),
+    rounding: math.max(1, intValue(json['rounding'], 100)),
+  );
+
+  Json get snapshot => {
+    'name': name,
+    'base_fare': baseFare,
+    'included_meters': includedMeters,
+    'per_km': perKm,
+    'per_wait_minute': perWaitMinute,
+    'minimum_fare': minimumFare,
+    'waiting_kph': waitingKph,
+    'rounding': rounding,
+  };
+
+  int get initialTotal {
+    final minimum = math.max(baseFare, minimumFare);
+    return ((minimum + rounding - 1) ~/ rounding) * rounding;
+  }
+
+  Json toJson() => {'id': id, ...snapshot};
+}
+
+class TripPoint {
+  final double latitude;
+  final double longitude;
+  final double accuracy;
+  final DateTime time;
+  final bool breakBefore;
+
+  const TripPoint(
+    this.latitude,
+    this.longitude,
+    this.accuracy,
+    this.time, {
+    this.breakBefore = false,
+  });
+
+  factory TripPoint.fromJson(Json json) => TripPoint(
+    (json['lat'] as num).toDouble(),
+    (json['lng'] as num).toDouble(),
+    (json['accuracy'] as num).toDouble(),
+    DateTime.parse(json['time'] as String),
+    breakBefore: json['break_before'] == true,
+  );
+
+  Json toJson() => {
+    'lat': latitude,
+    'lng': longitude,
+    'accuracy': accuracy,
+    'time': time.toUtc().toIso8601String(),
+    'break_before': breakBefore,
+  };
+}
+
+class TripRecord {
+  final String id;
+  final DateTime startedAt;
+  DateTime? endedAt;
+  final FareConfig fare;
+  double distanceMeters;
+  int activeMs;
+  int waitingMs;
+  bool boarded;
+  bool synced = false;
+  int? fleetDriverId;
+  String? fleetAddress;
+  String? fareAuthorization;
+  final List<Json> extras;
+  final List<TripPoint> points;
+
+  TripRecord({
+    required this.id,
+    required this.startedAt,
+    required this.fare,
+    this.endedAt,
+    this.distanceMeters = 0,
+    this.activeMs = 0,
+    this.waitingMs = 0,
+    this.boarded = true,
+    List<Json>? extras,
+    List<TripPoint>? points,
+    this.fleetDriverId,
+    this.fleetAddress,
+    this.fareAuthorization,
+  }) : extras = extras ?? [],
+       points = points ?? [];
+
+  Json get breakdown {
+    final base = fare.baseFare;
+    final distance =
+        (math.max(0, distanceMeters.round() - fare.includedMeters) *
+                fare.perKm /
+                1000)
+            .round();
+    final waiting = ((waitingMs ~/ 1000) * fare.perWaitMinute / 60).round();
+    final extra = extras.fold<int>(
+      0,
+      (sum, item) => sum + intValue(item['amount']),
+    );
+    final subtotal = base + distance + waiting + extra;
+    final minimum = math.max(subtotal, fare.minimumFare);
+    final total =
+        ((minimum + fare.rounding - 1) ~/ fare.rounding) * fare.rounding;
+    return {
+      'base_mmk': base,
+      'distance_mmk': distance,
+      'waiting_mmk': waiting,
+      'extras_mmk': extra,
+      'adjustment_mmk': total - subtotal,
+    };
+  }
+
+  int get total =>
+      breakdown.values.fold<int>(0, (sum, value) => sum + (value as int));
+
+  factory TripRecord.fromJson(Json json) => TripRecord(
+    id: json['id'] as String,
+    startedAt: DateTime.parse(json['started_at'] as String),
+    endedAt: json['ended_at'] == null
+        ? null
+        : DateTime.parse(json['ended_at'] as String),
+    fare: FareConfig.fromJson(Map<String, dynamic>.from(json['fare'] as Map)),
+    distanceMeters: (json['distance_m'] as num).toDouble(),
+    activeMs: intValue(json['active_ms']),
+    waitingMs: intValue(json['waiting_ms']),
+    boarded: json['boarded'] != false,
+    fleetDriverId: json['fleet_driver_id'] == null
+        ? null
+        : intValue(json['fleet_driver_id']),
+    fleetAddress: json['fleet_address'] as String?,
+    fareAuthorization: json['fare_authorization'] as String?,
+    extras: (json['extras'] as List? ?? [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList(),
+    points: (json['points'] as List? ?? [])
+        .map(
+          (item) => TripPoint.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList(),
+  );
+
+  Json toJson({bool includePoints = false}) => {
+    'id': id,
+    'started_at': startedAt.toUtc().toIso8601String(),
+    'ended_at': endedAt?.toUtc().toIso8601String(),
+    'fare': fare.toJson(),
+    'distance_m': distanceMeters,
+    'active_ms': activeMs,
+    'waiting_ms': waitingMs,
+    'boarded': boarded,
+    'extras': extras,
+    'fleet_driver_id': fleetDriverId,
+    'fleet_address': fleetAddress,
+    'fare_authorization': fareAuthorization,
+    if (includePoints) 'points': points.map((point) => point.toJson()).toList(),
+  };
+
+  Json submission() => {
+    'client_id': id,
+    'started_at': startedAt.toUtc().toIso8601String(),
+    'ended_at': endedAt!.toUtc().toIso8601String(),
+    'distance_m': distanceMeters.round(),
+    'active_seconds': activeMs ~/ 1000,
+    'waiting_seconds': waitingMs ~/ 1000,
+    'total_mmk': total,
+    'breakdown': breakdown,
+    'extras': extras,
+    'fare_snapshot': fare.snapshot,
+    'fare_authorization': fareAuthorization,
+    'route_points': points.map((point) => point.toJson()).toList(),
+  };
+}

@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Laravel\Sanctum\HasApiTokens;
+
+class Driver extends Authenticatable
+{
+    use HasApiTokens, HasFactory, SoftDeletes;
+
+    protected $fillable = ['name', 'phone', 'login_phone', 'password', 'vehicle_model', 'registration', 'enabled'];
+
+    protected $hidden = ['password', 'login_phone'];
+
+    protected $appends = ['has_password'];
+
+    public function getHasPasswordAttribute(): bool
+    {
+        return $this->password !== null;
+    }
+
+    public static function normalizePhone(string $phone): string
+    {
+        $digits = preg_replace('/\\D/', '', $phone) ?? '';
+
+        return str_starts_with($digits, '09') ? '95'.substr($digits, 1) : $digits;
+    }
+
+    protected function casts(): array
+    {
+        return ['enabled' => 'boolean'];
+    }
+
+    public function trips(): HasMany
+    {
+        return $this->hasMany(Trip::class);
+    }
+}

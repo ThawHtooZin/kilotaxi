@@ -1,0 +1,140 @@
+import { useState } from 'react'
+import { Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { useFleet, useFleetResource } from '../lib/FleetContext'
+import { Notice, PageHeading } from '../components/PageParts'
+import Modal from '../components/Modal'
+import { money } from '../components/TripTable'
+
+const fields = [
+  ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'], ['included_meters', 'Included distance (m)'],
+  ['per_km', 'Rate per km (MMK)'], ['per_wait_minute', 'Waiting per minute (MMK)'],
+  ['minimum_fare', 'Minimum fare (MMK)'], ['waiting_kph', 'Waiting threshold (km/h)'], ['rounding', 'Round up to (MMK)'],
+]
+const empty = { name: '', base_fare: 1500, included_meters: 1000, per_km: 700, per_wait_minute: 100, minimum_fare: 2000, waiting_kph: 5, rounding: 100 }
+
+function FareForm({ fare, onClose, onSave }) {
+  const [form, setForm] = useState(fare || empty)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event) {
+    event.preventDefault()
+    setBusy(true)
+    const body = Object.fromEntries(fields.map(([key]) => [key, key === 'name' ? form[key].trim() : Number(form[key])]))
+    try { await onSave(body) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
+  }
+  return <Modal title={fare ? 'Edit fare preset' : 'New fare preset'} subtitle="Set the rates used for future trips." onClose={onClose}>
+    <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {fields.map(([key, label]) => <label key={key} className={'field-label ' + (key === 'name' ? 'sm:col-span-2' : '')}>{label}
+        <input className="field" type={key === 'name' ? 'text' : 'number'} min={key === 'rounding' ? 1 : 0} required
+          max={key === 'waiting_kph' ? 100 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+      </label>)}
+      <div className="sm:col-span-2"><Notice error={error} /></div>
+      <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button-primary" disabled={busy}>Save preset</button></div>
+    </form>
+  </Modal>
+}
+
+function ExtraChargeForm({ charge, onClose, onSave }) {
+  const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event) {
+    event.preventDefault()
+    setBusy(true)
+    try { await onSave({ label: form.label.trim(), amount: Number(form.amount), enabled: form.enabled }) }
+    catch (failure) { setError(failure.message) } finally { setBusy(false) }
+  }
+  return <Modal title={charge ? 'Edit extra charge' : 'New extra charge'} subtitle="Drivers can select enabled charges during a trip." onClose={onClose}>
+    <form className="grid gap-4" onSubmit={submit}>
+      <label className="field-label">Label<input className="field" required maxLength={100} value={form.label}
+        placeholder="+1 passenger" onChange={(event) => setForm({ ...form, label: event.target.value })} /></label>
+      <label className="field-label">Amount (MMK)<input className="field" type="number" min="1" max="10000000" required
+        value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
+      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={Boolean(form.enabled)}
+        onChange={(event) => setForm({ ...form, enabled: event.target.checked })} className="accent-forest" /> Enabled</label>
+      <Notice error={error} />
+      <div className="flex justify-end gap-2"><button className="button" type="button" onClick={onClose}>Cancel</button>
+        <button className="button-primary" disabled={busy}>Save charge</button></div>
+    </form>
+  </Modal>
+}
+
+function ExtraCharges() {
+  const { session, mutate } = useFleet()
+  const { data, error } = useFleetResource('/admin/extra-charges')
+  const [editing, setEditing] = useState(null)
+  const [actionError, setActionError] = useState('')
+  function edit(charge) {
+    if (!session) return
+    setEditing(charge || 'new')
+  }
+  async function save(body) {
+    const creating = editing === 'new'
+    await mutate(creating ? '/admin/extra-charges' : '/admin/extra-charges/' + editing.id, creating ? 'POST' : 'PATCH', body)
+    setEditing(null)
+  }
+  async function remove(charge) {
+    if (!session) return
+    if (!window.confirm('Delete this extra charge?')) return
+    try { await mutate('/admin/extra-charges/' + charge.id, 'DELETE'); setActionError('') }
+    catch (failure) { setActionError(failure.message) }
+  }
+  return <section className="panel mt-5 p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><p className="eyebrow">Trip pricing</p><h2 className="mt-1 text-xl font-semibold">Extra charges</h2></div>
+      <button className="button" onClick={() => edit(null)}><Plus size={16} /> Add charge</button>
+    </div>
+    <Notice error={error || actionError} />
+    {!data?.length && <p className="mt-4 text-sm text-muted">No extra charges configured.</p>}
+    {data?.map((charge) => <div key={charge.id} className="mt-3 flex items-center gap-3 border-t border-rule pt-3 text-sm">
+      <span className="flex-1 font-semibold">{charge.label} {!Number(charge.enabled) && '(Disabled)'}</span>
+      <span>{money(charge.amount)} MMK</span>
+      <button className="button" onClick={() => edit(charge)} aria-label={'Edit ' + charge.label}><Pencil size={15} /></button>
+      <button className="button" onClick={() => remove(charge)} aria-label={'Delete ' + charge.label}><Trash2 size={15} /></button>
+    </div>)}
+    {editing && <ExtraChargeForm charge={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSave={save} />}
+  </section>
+}
+
+export default function Fares() {
+  const { session, mutate } = useFleet()
+  const { data, error } = useFleetResource('/admin/fares')
+  const settings = useFleetResource('/admin/settings')
+  const [editing, setEditing] = useState(null)
+  const [actionError, setActionError] = useState('')
+  function edit(fare) {
+    if (!session) return
+    setEditing(fare || 'new')
+  }
+  async function save(body) {
+    const creating = editing === 'new'
+    await mutate(creating ? '/admin/fares' : '/admin/fares/' + editing.id, creating ? 'POST' : 'PATCH', body)
+    setEditing(null)
+  }
+  async function setDefault(id) {
+    if (!session) return
+    if (!settings.data) return
+    try {
+      await mutate('/admin/settings', 'PATCH', { hotline: settings.data.hotline, default_fare_id: id })
+      setActionError('')
+    } catch (failure) { setActionError(failure.message) }
+  }
+  return <>
+    <PageHeading eyebrow="Fleet management" title="Fare settings" description="Configure pricing presets for paired driver devices."
+      action={<button className="button-primary" onClick={() => edit(null)}><Plus size={17} /> New preset</button>} />
+    <Notice error={error || settings.error || actionError} />
+    <div className="grid gap-4 xl:grid-cols-2">{data?.map((fare) => <article key={fare.id} className="panel p-6">
+      <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">Fare preset</p><h2 className="mt-1 text-xl font-semibold">{fare.name}</h2></div>
+        {settings.data?.default_fare_id === fare.id && <span className="status-pill"><Star size={13} /> Default</span>}</div>
+      <dl className="mt-5 grid gap-3 text-sm">{[
+        ['Base fare', money(fare.base_fare) + ' MMK'], ['Included distance', fare.included_meters + ' m'],
+        ['Distance rate', money(fare.per_km) + ' MMK / km'], ['Waiting rate', money(fare.per_wait_minute) + ' MMK / min'],
+        ['Minimum fare', money(fare.minimum_fare) + ' MMK'], ['Rounding', fare.rounding + ' MMK'],
+      ].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-rule/70 pb-2"><dt className="text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
+      <div className="mt-5 flex flex-wrap gap-2"><button className="button" onClick={() => edit(fare)}><Pencil size={15} /> Edit</button>
+        {settings.data?.default_fare_id !== fare.id && <button className="button" onClick={() => setDefault(fare.id)}>Set default</button>}</div>
+    </article>)}</div>
+    <ExtraCharges />
+    {editing && <FareForm fare={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSave={save} />}
+  </>
+}
