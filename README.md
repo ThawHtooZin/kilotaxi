@@ -57,6 +57,15 @@ For local development, Laravel can listen on the LAN with `php artisan serve --h
 
 The debug build includes **Preview meter design** on the driver sign-in screen. Preview trips use a separate local database and never sync.
 
+## Production
+
+Build and deploy the dashboard with Laravel using the
+[production deployment instructions](api/README.md#production-deployment).
+The dashboard is at https://kilotaxiapi.protechmm.com/admin.
+
+Run `flutter run --release` from `mobile` to connect to
+https://kilotaxiapi.protechmm.com/api/v1 by default.
+
 ## Specifications
 
 - [Current mobile meter draft](specs/002-mobile-meter/spec.md)

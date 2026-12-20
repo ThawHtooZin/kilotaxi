@@ -15,6 +15,7 @@ class AdminAuthenticationTest extends TestCase
         $admin = User::factory()->admin()->create(['email' => 'admin@example.com']);
 
         $this->getJson('/api/v1/admin/overview')->assertUnauthorized();
+        $this->get('/api/v1/admin/overview')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
         $this->postJson('/api/v1/admin/login', [
             'email' => $admin->email, 'password' => 'incorrect',
         ])->assertUnauthorized();

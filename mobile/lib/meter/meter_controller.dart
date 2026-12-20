@@ -11,6 +11,7 @@ import '../data/models.dart';
 import '../services/fleet_service.dart';
 
 class MeterController extends ChangeNotifier {
+  static const productionApiBase = 'https://kilotaxiapi.protechmm.com/api/v1';
   final LocalStore store;
   final FleetService fleet;
   final bool preview;
@@ -52,7 +53,9 @@ class MeterController extends ChangeNotifier {
     'selected_fare_id': 0,
     'api_url': const String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'http://127.0.0.1:8000/api/v1',
+      defaultValue: kDebugMode
+          ? 'http://127.0.0.1:8000/api/v1'
+          : productionApiBase,
     ),
     'paired_driver_id': null,
     'phone_login_session': false,
@@ -75,8 +78,22 @@ class MeterController extends ChangeNotifier {
   Future<void> initialize() async {
     await store.open();
     settings = {...defaults, ...?await store.read('settings')};
-    const configuredApi = String.fromEnvironment('API_BASE_URL');
-    if (configuredApi.isNotEmpty) settings['api_url'] = configuredApi;
+    const configuredApi = String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: kDebugMode ? '' : productionApiBase,
+    );
+    if (configuredApi.isNotEmpty && settings['api_url'] != configuredApi) {
+      if (!preview) await fleet.clearToken();
+      settings = {
+        ...settings,
+        'api_url': configuredApi,
+        'phone_login_session': false,
+        'paired_driver_id': null,
+        'fare_authorization': null,
+        'hotline': null,
+      };
+      await store.write('settings', settings);
+    }
     if (!preview && settings['phone_login_session'] != true) {
       try {
         await fleet.clearToken();
@@ -481,6 +498,9 @@ class MeterController extends ChangeNotifier {
 
   Future<void> signIn(String phone, String password) async {
     final base = fleet.normalizeBase(settings['api_url'] as String);
+    if (active?.fleetAddress != null && active!.fleetAddress != base) {
+      throw Exception('Finish the current trip before switching servers.');
+    }
     final config = await fleet.login(base, phone, password);
     final driverId = intValue((config['driver'] as Map)['id']);
     if (active != null &&
@@ -503,11 +523,13 @@ class MeterController extends ChangeNotifier {
     unawaited(syncPending(silent: true));
   }
 
-  Future<bool> hasSession() async =>
-      settings['paired_driver_id'] != null &&
-      settings['phone_login_session'] == true &&
-      (await fleet.token) != null &&
-      (!sessionRejected || active != null);
+  Future<bool> hasSession() async {
+    if (active != null) return true;
+    return settings['paired_driver_id'] != null &&
+        settings['phone_login_session'] == true &&
+        (await fleet.token) != null &&
+        !sessionRejected;
+  }
 
   Future<void> signOut() async {
     if (active != null) {

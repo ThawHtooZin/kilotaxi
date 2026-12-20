@@ -7,6 +7,11 @@ flutter pub get
 flutter run --dart-define=API_BASE_URL=https://YOUR_API_HOST/api/v1
 ~~~
 
+Release builds connect to `https://kilotaxiapi.protechmm.com/api/v1` by default.
+Run `flutter run --release` without a define to use that address. An explicit
+`API_BASE_URL` define overrides the default. Debug builds retain the local
+development address and the development server setting.
+
 ## Development
 
 - The debug sign-in screen includes **Preview meter design**. Preview data is stored separately and never sent to the fleet.
