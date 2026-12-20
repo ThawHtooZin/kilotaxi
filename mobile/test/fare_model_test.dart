@@ -2,44 +2,80 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kilo_taxi_mobile/data/models.dart';
 
 void main() {
-  test(
-    'calculates distance, waiting and extras with the configured minimum',
-    () {
-      final trip = TripRecord(
-        id: 'trip',
-        startedAt: DateTime.utc(2026, 12, 20),
-        fare: const FareConfig(),
-        distanceMeters: 3000,
-        activeMs: 600000,
-        waitingMs: 120000,
-        extras: [
-          {'label': '+1 passenger', 'amount': 500},
-        ],
-      );
+  TripRecord newTrip({FareConfig fare = const FareConfig()}) =>
+      TripRecord(id: 'trip', startedAt: DateTime.utc(2026, 12, 20), fare: fare);
 
-      expect(trip.breakdown, {
-        'base_mmk': 1500,
-        'distance_mmk': 1400,
-        'waiting_mmk': 200,
-        'extras_mmk': 500,
-        'adjustment_mmk': 0,
-      });
-      expect(trip.total, 3600);
-    },
-  );
-
-  test('rounds up after applying the minimum', () {
-    final trip = TripRecord(
-      id: 'trip',
-      startedAt: DateTime.utc(2026, 12, 20),
-      fare: const FareConfig(baseFare: 1500, minimumFare: 2050, rounding: 100),
-    );
-
-    expect(trip.total, 2100);
-    expect(trip.breakdown['adjustment_mmk'], 600);
+  test('charges every meter from the start', () {
+    final trip = newTrip();
+    expect(trip.total, 1500);
+    trip.distanceMeters = 200;
+    expect(trip.total, 1640);
+    trip.distanceMeters = 2000;
+    expect(trip.total, 2900);
+    trip.extras.add({'label': '+1 passenger', 'amount': 500});
+    expect(trip.total, 3400);
   });
 
-  test('retains the fare authorization and waiting phase after recovery', () {
+  test('charges only completed waiting blocks', () {
+    final trip = newTrip();
+    for (final (seconds, expected) in [
+      (0, 1500),
+      (5, 1500),
+      (299, 1500),
+      (300, 2500),
+      (599, 2500),
+      (600, 3500),
+    ]) {
+      trip.waitingMs = seconds * 1000;
+      expect(trip.total, expected, reason: 'Waiting for $seconds seconds');
+    }
+  });
+
+  test('uses configurable waiting blocks and rounding', () {
+    final trip =
+        newTrip(
+            fare: const FareConfig(
+              baseFare: 1200,
+              perKm: 800,
+              waitingBlockMinutes: 3,
+              waitingBlockAmount: 600,
+              rounding: 50,
+            ),
+          )
+          ..distanceMeters = 333
+          ..waitingMs = 180000;
+    expect(trip.breakdown, {
+      'base_mmk': 1200,
+      'distance_mmk': 266,
+      'waiting_mmk': 600,
+      'extras_mmk': 0,
+      'adjustment_mmk': 34,
+    });
+    expect(trip.total, 2100);
+  });
+
+  test('preserves earlier authorized fare snapshots for recovery', () {
+    final fare = FareConfig.fromJson({
+      'id': 1,
+      'name': 'Default',
+      'base_fare': 1500,
+      'included_meters': 1000,
+      'per_km': 700,
+      'per_wait_minute': 100,
+      'minimum_fare': 2000,
+      'waiting_kph': 5,
+      'rounding': 100,
+    });
+    final trip = newTrip(fare: fare)
+      ..distanceMeters = 200
+      ..waitingMs = 1000;
+    expect(trip.total, 2000);
+    expect(fare.snapshot['minimum_fare'], 2000);
+    expect(fare.snapshot.containsKey('waiting_block_minutes'), isFalse);
+    expect(TripRecord.fromJson(trip.toJson()).total, 2000);
+  });
+
+  test('retains authorization and waiting phase after recovery', () {
     final trip = TripRecord(
       id: 'trip',
       startedAt: DateTime.utc(2026, 12, 20),

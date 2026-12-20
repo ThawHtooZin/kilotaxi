@@ -99,9 +99,8 @@ Category: Settings · Page: Fare Configuration
 | F01 | Base Fare | Set the initial charge when starting a trip. |
 | F02 | Base Distance | Set the distance included in the base fare. |
 | F03 | Distance Rate | Set the charge per additional kilometer. |
-| F04 | Waiting Rate | Set the charge per minute of waiting. |
-| F05 | Minimum Fare | Set the minimum payable amount per trip. |
-| F06 | Waiting Threshold | Set the speed threshold used to detect waiting. |
+| F04 | Waiting Charge | Set the charge per completed waiting block. |
+| F05 | Waiting Block | Set the number of minutes in each waiting block. |
 | F07 | Fare Rounding | Round the final fare to a configured increment. |
 | F08 | Fare Presets | Save and switch between pricing configurations. |
 

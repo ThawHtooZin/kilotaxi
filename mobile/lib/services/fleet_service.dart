@@ -56,6 +56,7 @@ class FleetService {
           _uri(base, '/driver/config'),
           headers: {
             'Accept': 'application/json',
+            'X-Fare-Model': 'blocks-v1',
             'Authorization': 'Bearer $credential',
           },
         )
@@ -69,6 +70,7 @@ class FleetService {
           _uri(base, '/driver/login'),
           headers: {
             'Accept': 'application/json',
+            'X-Fare-Model': 'blocks-v1',
             'Content-Type': 'application/json',
           },
           body: jsonEncode({'phone': phone, 'password': password}),

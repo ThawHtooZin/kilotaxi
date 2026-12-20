@@ -22,10 +22,10 @@ class TripFactory extends Factory
             'distance_m' => 5000,
             'active_seconds' => 1200,
             'waiting_seconds' => 0,
-            'total_mmk' => 4300,
-            'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 2800, 'waiting_mmk' => 0, 'extras_mmk' => 0, 'adjustment_mmk' => 0],
+            'total_mmk' => 5000,
+            'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 3500, 'waiting_mmk' => 0, 'extras_mmk' => 0, 'adjustment_mmk' => 0],
             'extras' => [],
-            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500, 'included_meters' => 1000, 'per_km' => 700, 'per_wait_minute' => 100, 'minimum_fare' => 2000, 'waiting_kph' => 5, 'rounding' => 100],
+            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500, 'included_meters' => 0, 'per_km' => 700, 'waiting_block_minutes' => 5, 'waiting_block_amount' => 1000, 'rounding' => 1],
         ];
     }
 }

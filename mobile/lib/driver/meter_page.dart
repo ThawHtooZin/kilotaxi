@@ -294,6 +294,71 @@ class _MeterPageState extends State<MeterPage> {
     await Navigator.of(context).push(kiloRoute(HistoryPage(controller: c)));
   }
 
+  Future<void> fareDetails() async {
+    await kiloSheet<void>(
+      context,
+      (sheet) => AnimatedBuilder(
+        animation: c,
+        builder: (context, _) {
+          final trip = c.active;
+          final fare = trip?.fare ?? c.selectedFare;
+          final breakdown = trip?.breakdown;
+          final rows = <(String, String)>[
+            ('Base fare', '${money(fare.baseFare)} MMK'),
+            (
+              'Included distance',
+              '${(fare.includedMeters / 1000).toStringAsFixed(2)} km',
+            ),
+            ('Additional distance', '${money(fare.perKm)} MMK / km'),
+            (
+              'Pickup waiting',
+              fare.usesWaitingBlocks
+                  ? '${money(fare.waitingBlockAmount!)} MMK / ${fare.waitingBlockMinutes} min completed'
+                  : '${money(fare.perWaitMinute)} MMK / min',
+            ),
+            ('Round up to', '${money(fare.rounding)} MMK'),
+            if (breakdown != null) ...[
+              (
+                'Distance charge',
+                '${money(intValue(breakdown['distance_mmk']))} MMK',
+              ),
+              (
+                'Waiting charge',
+                '${money(intValue(breakdown['waiting_mmk']))} MMK',
+              ),
+              ('Extras', '${money(intValue(breakdown['extras_mmk']))} MMK'),
+              (
+                'Fare adjustment',
+                '${money(intValue(breakdown['adjustment_mmk']))} MMK',
+              ),
+              ('Current total', '${money(trip!.total)} MMK'),
+            ],
+          ];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SheetHeading('Fare details'),
+              const SizedBox(height: 14),
+              for (final row in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(child: KText(row.$1, color: KiloColors.muted)),
+                      KText(row.$2, weight: FontWeight.w700, numeric: true),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 16),
+              KButton('Close', onTap: () => Navigator.of(sheet).pop()),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
@@ -417,10 +482,34 @@ class _MeterPageState extends State<MeterPage> {
                                 Container(height: 1, color: KiloColors.line),
                                 const SizedBox(height: 12),
                                 KText(
-                                  'Base ${money(fare.baseFare)} MMK  ·  ${(fare.includedMeters / 1000).toStringAsFixed(1)} km included',
+                                  'Base ${money(fare.baseFare)} MMK${fare.includedMeters > 0 ? '  ·  ${(fare.includedMeters / 1000).toStringAsFixed(1)} km included' : ''}',
                                   size: 13,
                                   color: KiloColors.muted,
                                 ),
+                                const SizedBox(height: 4),
+                                KText(
+                                  '${money(fare.perKm)} MMK / km  ·  ${fare.usesWaitingBlocks ? '${money(fare.waitingBlockAmount!)} MMK / ${fare.waitingBlockMinutes} min waiting' : '${money(fare.perWaitMinute)} MMK / waiting min'}',
+                                  size: 13,
+                                  color: KiloColors.muted,
+                                ),
+                                KTap(
+                                  onTap: fareDetails,
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: KText(
+                                      'Fare details',
+                                      color: KiloColors.amber,
+                                      weight: FontWeight.w700,
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                                if (trip == null && !c.preview)
+                                  KText(
+                                    c.rateStatus,
+                                    size: 12,
+                                    color: KiloColors.muted,
+                                  ),
                               ],
                             ),
                           ),
@@ -785,7 +874,7 @@ class TripSummaryPage extends StatelessWidget {
       'Distance': b['distance_mmk'] as int,
       'Waiting': b['waiting_mmk'] as int,
       'Extras': b['extras_mmk'] as int,
-      'Minimum / rounding': b['adjustment_mmk'] as int,
+      'Fare adjustment': b['adjustment_mmk'] as int,
     };
     return KPage(
       child: Center(

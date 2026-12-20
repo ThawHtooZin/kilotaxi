@@ -176,12 +176,16 @@ class AdminFleetController extends Controller
 
     public function createFare(Request $request): JsonResponse
     {
-        return response()->json(FarePreset::create($request->validate($this->fareRules())), 201);
+        $data = $request->validate($this->fareRules());
+
+        return response()->json(FarePreset::create([
+            ...$data, 'per_wait_minute' => 0, 'minimum_fare' => null, 'waiting_kph' => 5,
+        ]), 201);
     }
 
     public function updateFare(Request $request, FarePreset $fare): JsonResponse
     {
-        $fare->update($request->validate($this->fareRules()));
+        $fare->update([...$request->validate($this->fareRules()), 'minimum_fare' => null]);
 
         return response()->json($fare->fresh());
     }
@@ -240,9 +244,8 @@ class AdminFleetController extends Controller
             'base_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
             'included_meters' => ['required', 'integer', 'min:0', 'max:1000000'],
             'per_km' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'per_wait_minute' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'minimum_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'waiting_kph' => ['required', 'integer', 'min:0', 'max:100'],
+            'waiting_block_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            'waiting_block_amount' => ['required', 'integer', 'min:0', 'max:1000000'],
             'rounding' => ['required', 'integer', 'min:1', 'max:100000'],
         ];
     }

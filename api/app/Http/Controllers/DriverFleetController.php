@@ -22,6 +22,10 @@ class DriverFleetController extends Controller
 
     public function config(Request $request): JsonResponse
     {
+        if ($request->header('X-Fare-Model') !== 'blocks-v1') {
+            return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
+        }
+
         return response()->json($this->driverConfig($request->user()));
     }
 
@@ -34,8 +38,8 @@ class DriverFleetController extends Controller
         $charges = DB::table('extra_charge_presets')->where('enabled', true)->orderBy('label')
             ->get(['id', 'label', 'amount']);
         $snapshot = $fare->only([
-            'name', 'base_fare', 'included_meters', 'per_km', 'per_wait_minute',
-            'minimum_fare', 'waiting_kph', 'rounding',
+            'name', 'base_fare', 'included_meters', 'per_km',
+            'waiting_block_minutes', 'waiting_block_amount', 'rounding',
         ]);
         $authorizedCharges = $charges->map(fn ($charge) => [
             'label' => $charge->label, 'amount' => (int) $charge->amount,
@@ -55,6 +59,7 @@ class DriverFleetController extends Controller
 
     public function submitTrip(Request $request): JsonResponse
     {
+        $usesWaitingBlocks = $request->input('fare_snapshot.waiting_block_minutes') !== null;
         $data = $request->validate([
             'client_id' => ['required', 'uuid'],
             'started_at' => ['required', 'date'],
@@ -73,14 +78,19 @@ class DriverFleetController extends Controller
             'extras.*' => ['array:label,amount'],
             'extras.*.label' => ['required', 'string', 'max:100'],
             'extras.*.amount' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,rounding'],
+            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,rounding'],
             'fare_snapshot.name' => ['required', 'string', 'max:100'],
             'fare_snapshot.base_fare' => ['required', 'integer', 'min:0'],
             'fare_snapshot.included_meters' => ['required', 'integer', 'min:0'],
             'fare_snapshot.per_km' => ['required', 'integer', 'min:0'],
-            'fare_snapshot.per_wait_minute' => ['required', 'integer', 'min:0'],
-            'fare_snapshot.minimum_fare' => ['required', 'integer', 'min:0'],
-            'fare_snapshot.waiting_kph' => ['required', 'integer', 'min:0'],
+            ...($usesWaitingBlocks ? [
+                'fare_snapshot.waiting_block_minutes' => ['required', 'integer', 'min:1'],
+                'fare_snapshot.waiting_block_amount' => ['required', 'integer', 'min:0'],
+            ] : [
+                'fare_snapshot.per_wait_minute' => ['required', 'integer', 'min:0'],
+                'fare_snapshot.minimum_fare' => ['present', 'nullable', 'integer', 'min:0'],
+                'fare_snapshot.waiting_kph' => ['required', 'integer', 'min:0'],
+            ]),
             'fare_snapshot.rounding' => ['required', 'integer', 'min:1'],
             'fare_authorization' => ['required', 'string', 'max:1000000'],
             'route_points' => ['sometimes', 'array', 'max:100000'],
@@ -138,11 +148,14 @@ class DriverFleetController extends Controller
 
         $base = (int) $fare['base_fare'];
         $distance = (int) round(max(0, $data['distance_m'] - $fare['included_meters']) * $fare['per_km'] / 1000);
-        $waiting = (int) round($data['waiting_seconds'] * $fare['per_wait_minute'] / 60);
+        $usesWaitingBlocks = isset($fare['waiting_block_minutes'], $fare['waiting_block_amount']);
+        $waiting = $usesWaitingBlocks
+            ? intdiv((int) $data['waiting_seconds'], (int) $fare['waiting_block_minutes'] * 60) * (int) $fare['waiting_block_amount']
+            : (int) round($data['waiting_seconds'] * $fare['per_wait_minute'] / 60);
         $extras = array_sum(array_column($data['extras'], 'amount'));
         $subtotal = $base + $distance + $waiting + $extras;
-        $minimum = max($subtotal, $fare['minimum_fare']);
-        $total = intdiv($minimum + $fare['rounding'] - 1, $fare['rounding']) * $fare['rounding'];
+        $amount = $usesWaitingBlocks ? $subtotal : max($subtotal, $fare['minimum_fare'] ?? 0);
+        $total = intdiv($amount + $fare['rounding'] - 1, $fare['rounding']) * $fare['rounding'];
         $expected = [
             'base_mmk' => $base, 'distance_mmk' => $distance, 'waiting_mmk' => $waiting,
             'extras_mmk' => $extras, 'adjustment_mmk' => $total - $subtotal,

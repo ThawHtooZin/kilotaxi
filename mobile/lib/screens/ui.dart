@@ -41,6 +41,7 @@ const _my = <String, String>{
   'Waiting charge': 'စောင့်ဆိုင်းခ',
   'Extras': 'အပိုကြေးများ',
   'Minimum / rounding': 'အနည်းဆုံးခ / အဝိုင်းကိန်း',
+  'Fare adjustment': 'ယာဉ်စီးခ ညှိနှိုင်းမှု',
   'Share receipt': 'ပြေစာမျှဝေရန်',
   'Print receipt': 'ပြေစာထုတ်ရန်',
   'Saved locally': 'ဖုန်းတွင် သိမ်းထားသည်',

@@ -31,7 +31,7 @@ class ReceiptService {
       for (final extra in trip.extras)
         '${extra['label'] as String}: ${_number.format(extra['amount'])} MMK',
       if ((amounts['adjustment_mmk'] as int) > 0)
-        'Minimum / rounding: ${_number.format(amounts['adjustment_mmk'])} MMK',
+        'Fare adjustment: ${_number.format(amounts['adjustment_mmk'])} MMK',
       'Total: ${_number.format(trip.total)} MMK',
       settings['receipt_footer'] as String? ?? 'Thank you',
     ];

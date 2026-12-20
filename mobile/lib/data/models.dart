@@ -12,8 +12,11 @@ class FareConfig {
   final int baseFare;
   final int includedMeters;
   final int perKm;
+  final int? waitingBlockMinutes;
+  final int? waitingBlockAmount;
+  // Retained for trips created by earlier app versions.
   final int perWaitMinute;
-  final int minimumFare;
+  final int? minimumFare;
   final int waitingKph;
   final int rounding;
 
@@ -21,40 +24,63 @@ class FareConfig {
     this.id = 0,
     this.name = 'Default',
     this.baseFare = 1500,
-    this.includedMeters = 1000,
+    this.includedMeters = 0,
     this.perKm = 700,
+    this.waitingBlockMinutes = 5,
+    this.waitingBlockAmount = 1000,
     this.perWaitMinute = 100,
-    this.minimumFare = 2000,
+    this.minimumFare,
     this.waitingKph = 5,
-    this.rounding = 100,
+    this.rounding = 1,
   });
 
-  factory FareConfig.fromJson(Json json) => FareConfig(
-    id: intValue(json['id']),
-    name: json['name'] as String? ?? 'Default',
-    baseFare: intValue(json['base_fare'], 1500),
-    includedMeters: intValue(json['included_meters'], 1000),
-    perKm: intValue(json['per_km'], 700),
-    perWaitMinute: intValue(json['per_wait_minute'], 100),
-    minimumFare: intValue(json['minimum_fare'], 2000),
-    waitingKph: intValue(json['waiting_kph'], 5),
-    rounding: math.max(1, intValue(json['rounding'], 100)),
-  );
+  factory FareConfig.fromJson(Json json) {
+    final blocks = json['waiting_block_minutes'] != null;
+    return FareConfig(
+      id: intValue(json['id']),
+      name: json['name'] as String? ?? 'Default',
+      baseFare: intValue(json['base_fare'], 1500),
+      includedMeters: intValue(json['included_meters'], blocks ? 0 : 1000),
+      perKm: intValue(json['per_km'], 700),
+      waitingBlockMinutes: blocks
+          ? math.max(1, intValue(json['waiting_block_minutes'], 5))
+          : null,
+      waitingBlockAmount: blocks
+          ? intValue(json['waiting_block_amount'], 1000)
+          : null,
+      perWaitMinute: intValue(json['per_wait_minute'], 100),
+      minimumFare: !blocks && json['minimum_fare'] != null
+          ? intValue(json['minimum_fare'])
+          : null,
+      waitingKph: intValue(json['waiting_kph'], 5),
+      rounding: math.max(1, intValue(json['rounding'], blocks ? 1 : 100)),
+    );
+  }
+
+  bool get usesWaitingBlocks =>
+      waitingBlockMinutes != null && waitingBlockAmount != null;
 
   Json get snapshot => {
     'name': name,
     'base_fare': baseFare,
     'included_meters': includedMeters,
     'per_km': perKm,
-    'per_wait_minute': perWaitMinute,
-    'minimum_fare': minimumFare,
-    'waiting_kph': waitingKph,
+    if (usesWaitingBlocks) ...{
+      'waiting_block_minutes': waitingBlockMinutes,
+      'waiting_block_amount': waitingBlockAmount,
+    } else ...{
+      'per_wait_minute': perWaitMinute,
+      'minimum_fare': minimumFare,
+      'waiting_kph': waitingKph,
+    },
     'rounding': rounding,
   };
 
   int get initialTotal {
-    final minimum = math.max(baseFare, minimumFare);
-    return ((minimum + rounding - 1) ~/ rounding) * rounding;
+    final amount = usesWaitingBlocks
+        ? baseFare
+        : math.max(baseFare, minimumFare ?? 0);
+    return ((amount + rounding - 1) ~/ rounding) * rounding;
   }
 
   Json toJson() => {'id': id, ...snapshot};
@@ -132,13 +158,18 @@ class TripRecord {
                 fare.perKm /
                 1000)
             .round();
-    final waiting = ((waitingMs ~/ 1000) * fare.perWaitMinute / 60).round();
+    final waiting = fare.usesWaitingBlocks
+        ? (waitingMs ~/ (fare.waitingBlockMinutes! * 60000)) *
+              fare.waitingBlockAmount!
+        : ((waitingMs ~/ 1000) * fare.perWaitMinute / 60).round();
     final extra = extras.fold<int>(
       0,
       (sum, item) => sum + intValue(item['amount']),
     );
     final subtotal = base + distance + waiting + extra;
-    final minimum = math.max(subtotal, fare.minimumFare);
+    final minimum = fare.usesWaitingBlocks
+        ? subtotal
+        : math.max(subtotal, fare.minimumFare ?? 0);
     final total =
         ((minimum + fare.rounding - 1) ~/ fare.rounding) * fare.rounding;
     return {

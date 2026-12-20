@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminFleetController;
 use App\Http\Controllers\DriverFleetController;
 use App\Http\Controllers\FleetAuthController;
+use App\Http\Controllers\TripRouteController;
 use App\Http\Middleware\FleetAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/drivers/{driver}', [AdminFleetController::class, 'deleteDriver']);
         Route::get('/trips', [AdminFleetController::class, 'trips']);
         Route::get('/trips/{trip}', [AdminFleetController::class, 'trip']);
+        Route::get('/trips/{trip}/route', [TripRouteController::class, 'show'])->middleware('throttle:20,1');
         Route::get('/fares', [AdminFleetController::class, 'fares']);
         Route::post('/fares', [AdminFleetController::class, 'createFare']);
         Route::patch('/fares/{fare}', [AdminFleetController::class, 'updateFare']);

@@ -199,19 +199,30 @@ class LocalStore {
           (raw['name'] as String).length > 100) {
         throw const FormatException('Invalid fare preset in backup.');
       }
+      final blocks = raw['waiting_block_minutes'] != null;
       for (final key in [
         'base_fare',
         'included_meters',
         'per_km',
-        'per_wait_minute',
-        'minimum_fare',
-        'waiting_kph',
         'rounding',
+        if (blocks) ...[
+          'waiting_block_minutes',
+          'waiting_block_amount',
+        ] else ...[
+          'per_wait_minute',
+          'waiting_kph',
+        ],
       ]) {
         if (raw[key] is! int ||
-            (raw[key] as int) < (key == 'rounding' ? 1 : 0)) {
+            (raw[key] as int) <
+                (['rounding', 'waiting_block_minutes'].contains(key) ? 1 : 0)) {
           throw const FormatException('Invalid fare preset in backup.');
         }
+      }
+      if (!blocks &&
+          raw['minimum_fare'] != null &&
+          (raw['minimum_fare'] is! int || (raw['minimum_fare'] as int) < 0)) {
+        throw const FormatException('Invalid fare preset in backup.');
       }
     }
 
@@ -267,7 +278,7 @@ class LocalStore {
           fare.includedMeters < 0 ||
           fare.perKm < 0 ||
           fare.perWaitMinute < 0 ||
-          fare.minimumFare < 0 ||
+          (fare.minimumFare ?? 0) < 0 ||
           fare.waitingKph < 0 ||
           fare.rounding < 1) {
         throw const FormatException('Invalid fare preset in backup.');

@@ -7,10 +7,10 @@ import { money } from '../components/TripTable'
 
 const fields = [
   ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'], ['included_meters', 'Included distance (m)'],
-  ['per_km', 'Rate per km (MMK)'], ['per_wait_minute', 'Waiting per minute (MMK)'],
-  ['minimum_fare', 'Minimum fare (MMK)'], ['waiting_kph', 'Waiting threshold (km/h)'], ['rounding', 'Round up to (MMK)'],
+  ['per_km', 'Rate per km (MMK)'], ['waiting_block_minutes', 'Waiting block (minutes)'],
+  ['waiting_block_amount', 'Charge per completed block (MMK)'], ['rounding', 'Round up to (MMK)'],
 ]
-const empty = { name: '', base_fare: 1500, included_meters: 1000, per_km: 700, per_wait_minute: 100, minimum_fare: 2000, waiting_kph: 5, rounding: 100 }
+const empty = { name: '', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }
 
 function FareForm({ fare, onClose, onSave }) {
   const [form, setForm] = useState(fare || empty)
@@ -25,8 +25,8 @@ function FareForm({ fare, onClose, onSave }) {
   return <Modal title={fare ? 'Edit fare preset' : 'New fare preset'} subtitle="Set the rates used for future trips." onClose={onClose}>
     <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {fields.map(([key, label]) => <label key={key} className={'field-label ' + (key === 'name' ? 'sm:col-span-2' : '')}>{label}
-        <input className="field" type={key === 'name' ? 'text' : 'number'} min={key === 'rounding' ? 1 : 0} required
-          max={key === 'waiting_kph' ? 100 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+        <input className="field" type={key === 'name' ? 'text' : 'number'} min={['rounding', 'waiting_block_minutes'].includes(key) ? 1 : 0} required
+          max={key === 'waiting_block_minutes' ? 1440 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
       </label>)}
       <div className="sm:col-span-2"><Notice error={error} /></div>
       <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button-primary" disabled={busy}>Save preset</button></div>
@@ -128,8 +128,9 @@ export default function Fares() {
         {settings.data?.default_fare_id === fare.id && <span className="status-pill"><Star size={13} /> Default</span>}</div>
       <dl className="mt-5 grid gap-3 text-sm">{[
         ['Base fare', money(fare.base_fare) + ' MMK'], ['Included distance', fare.included_meters + ' m'],
-        ['Distance rate', money(fare.per_km) + ' MMK / km'], ['Waiting rate', money(fare.per_wait_minute) + ' MMK / min'],
-        ['Minimum fare', money(fare.minimum_fare) + ' MMK'], ['Rounding', fare.rounding + ' MMK'],
+        ['Distance rate', money(fare.per_km) + ' MMK / km'],
+        ['Waiting charge', money(fare.waiting_block_amount) + ' MMK / ' + fare.waiting_block_minutes + ' min'],
+        ['Rounding', fare.rounding + ' MMK'],
       ].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-rule/70 pb-2"><dt className="text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
       <div className="mt-5 flex flex-wrap gap-2"><button className="button" onClick={() => edit(fare)}><Pencil size={15} /> Edit</button>
         {settings.data?.default_fare_id !== fare.id && <button className="button" onClick={() => setDefault(fare.id)}>Set default</button>}</div>

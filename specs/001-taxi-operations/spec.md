@@ -59,8 +59,8 @@ A passenger opens the passenger screen on the phone and sees the taxi hotline nu
 
 - FR-001 The mobile meter MUST support start, pause, resume, finish, cancel, extra charges, current speed, distance, elapsed time, waiting time, GPS status and live MMK fare.
 - FR-002 The meter MUST calculate fares independently of the screen and persist active state and valid route points locally.
-- FR-003 The fare MUST include the base fare, distance beyond the included distance, waiting charges and extras. Apply the minimum and then round up to the configured increment. Preserve the fare rules used for each trip.
-- FR-004 Waiting MUST accumulate while valid speed readings are below the configured threshold during an active trip. A missing GPS fix MUST NOT be treated as proof of waiting.
+- FR-003 The fare MUST include the base fare, distance beyond the included distance, completed waiting blocks and extras. Round up to the configured increment. Preserve the fare rules used for each trip.
+- FR-004 Waiting MUST accumulate between Start waiting and Get in. Incomplete waiting blocks MUST NOT add a charge.
 - FR-005 Trip summaries and details MUST show times, distance, duration, fare breakdown and a route when available. The map MUST show live position, route, start and end markers, zoom and recenter.
 - FR-006 History MUST support date filtering, search, details, confirmed deletion, receipt sharing and compatible Bluetooth printing.
 - FR-007 Earnings MUST show total revenue, trips, distance, duration and a chart for daily, weekly, monthly and custom periods.
@@ -76,7 +76,7 @@ A passenger opens the passenger screen on the phone and sees the taxi hotline nu
 - Driver and Vehicle identify a driver and vehicle and may be provisioned by an administrator.
 - Trip stores a stable identifier, driver, times, distance, duration, waiting, fare breakdown, extras and a snapshot of its pricing.
 - TripLocation stores the local sequence of accepted coordinates and timestamps.
-- FareConfiguration stores base fare, included distance, distance rate, waiting rate and threshold, minimum and rounding.
+- FareConfiguration stores base fare, included distance, distance rate, waiting block duration and charge, and rounding.
 - AppSettings stores local preferences and receipt settings. Fleet settings store the public hotline.
 - Administrator owns access to the management dashboard. A device credential identifies a single driver.
 

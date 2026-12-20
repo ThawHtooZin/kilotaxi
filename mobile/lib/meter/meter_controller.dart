@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
 import '../services/fleet_service.dart';
+import 'gps_quality.dart';
 
 class MeterController extends ChangeNotifier {
   static const productionApiBase = 'https://kilotaxiapi.protechmm.com/api/v1';
@@ -25,10 +26,12 @@ class MeterController extends ChangeNotifier {
   bool sessionRejected = false;
   String gpsStatus = 'Waiting for GPS';
   String syncStatus = '';
+  String rateStatus = 'Checking rates';
   double? speedKph;
   DateTime? _lastTick;
   DateTime? _lastFixAt;
   Position? _lastPosition;
+  Position? _movementAnchor;
   TripPoint? _lastPoint;
   bool _breakNext = false;
   StreamSubscription<Position>? _location;
@@ -183,6 +186,9 @@ class MeterController extends ChangeNotifier {
         'Connect to the fleet server to download the fare settings.',
       );
     }
+    if (!selectedFare.usesWaitingBlocks) {
+      throw Exception('Connect to the fleet server to update fare settings.');
+    }
     await _startTrip(boarded: false);
   }
 
@@ -224,6 +230,7 @@ class MeterController extends ChangeNotifier {
     _lastTick = DateTime.now().toUtc();
     _lastFixAt = null;
     _lastPosition = null;
+    _movementAnchor = null;
     _lastPoint = null;
     _breakNext = active!.points.isNotEmpty;
     speedKph = null;
@@ -337,7 +344,7 @@ class MeterController extends ChangeNotifier {
     _advance(now);
     final time = position.timestamp.toUtc();
     if (position.accuracy <= 0 ||
-        position.accuracy > 50 ||
+        position.accuracy > maximumGpsAccuracyMeters ||
         now.difference(time).inSeconds > 20 ||
         time.difference(now).inSeconds > 5) {
       gpsStatus = 'Low GPS accuracy';
@@ -346,30 +353,59 @@ class MeterController extends ChangeNotifier {
     }
     final previous = _lastPosition;
     double? inferredSpeed;
+    var displacement = 0.0;
     if (previous != null) {
       final seconds =
           time.difference(previous.timestamp.toUtc()).inMilliseconds / 1000;
       if (seconds <= 0) return;
-      final distance = Geolocator.distanceBetween(
+      displacement = Geolocator.distanceBetween(
         previous.latitude,
         previous.longitude,
         position.latitude,
         position.longitude,
       );
-      inferredSpeed = distance / seconds * 3.6;
-      if (inferredSpeed > 200 && distance > 10) {
-        if (seconds < 60) {
-          gpsStatus = 'GPS jump ignored';
-          notifyListeners();
-          return;
-        }
+      inferredSpeed = displacement / seconds * 3.6;
+      if (seconds > 60) {
         _lastPoint = null;
         _breakNext = true;
+      } else if (inferredSpeed > 200 && displacement > 10) {
+        gpsStatus = 'GPS jump ignored';
+        notifyListeners();
+        return;
       }
     }
     speedKph = position.speed >= 0 ? position.speed * 3.6 : inferredSpeed;
     _lastPosition = position;
     _lastFixAt = now;
+    var anchor = _movementAnchor ?? position;
+    var anchorSeconds =
+        time.difference(anchor.timestamp.toUtc()).inMilliseconds / 1000;
+    if (anchorSeconds > 60 || anchorSeconds < 0) {
+      anchor = position;
+      anchorSeconds = 0;
+    }
+    _movementAnchor = anchor;
+    final movementDistance = Geolocator.distanceBetween(
+      anchor.latitude,
+      anchor.longitude,
+      position.latitude,
+      position.longitude,
+    );
+    final movementSpeed = anchorSeconds >= 3
+        ? movementDistance / anchorSeconds * 3.6
+        : null;
+    if (!isMovingGpsFix(
+      speedKph: position.speed >= 0 ? speedKph : null,
+      inferredSpeedKph: movementSpeed,
+      displacementMeters: movementDistance,
+      accuracyMeters: position.accuracy,
+    )) {
+      gpsStatus = 'Waiting for movement';
+      notifyListeners();
+      return;
+    }
+    _movementAnchor = position;
+    if ((speedKph ?? 0) < 3 && movementSpeed != null) speedKph = movementSpeed;
     gpsStatus = 'GPS ready · ${position.accuracy.round()} m';
     TripPoint? point;
     final last = _lastPoint;
@@ -381,7 +417,7 @@ class MeterController extends ChangeNotifier {
             position.latitude,
             position.longitude,
           );
-    if (last == null || distance >= 3) {
+    if (last == null || distance >= gpsDistanceThreshold(position.accuracy)) {
       if (last != null) active!.distanceMeters += distance;
       point = TripPoint(
         position.latitude,
@@ -554,6 +590,14 @@ class MeterController extends ChangeNotifier {
       config['default_fare_id'],
       intValue(remoteFares.first['id']),
     );
+    final selected = remoteFares.firstWhere(
+      (fare) => intValue(fare['id']) == chosen,
+      orElse: () => remoteFares.first,
+    );
+    if (!FareConfig.fromJson(selected).usesWaitingBlocks) {
+      throw Exception('The fleet server needs updated fare settings.');
+    }
+    rateStatus = 'Rates synced';
     await updateSettings({
       'api_url': base,
       'paired_driver_id': driver['id'],
@@ -601,6 +645,11 @@ class MeterController extends ChangeNotifier {
           credential == await fleet.token) {
         sessionRejected = true;
       }
+      rateStatus = sessionRejected
+          ? 'Sign in again to update rates'
+          : settings['fare_authorization'] != null
+          ? 'Using saved rates · server unavailable'
+          : 'Rates unavailable';
       if (!silent) syncStatus = error.toString();
     }
     notifyListeners();

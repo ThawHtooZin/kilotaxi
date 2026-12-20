@@ -4,7 +4,7 @@ const drivers = names.map((name, index) => ({
   id: index + 1, name, phone: '', vehicle_model: models[index % models.length],
   registration: 'YGN ' + (2400 + index * 37), enabled: index !== 10,
 }))
-const fares = [{ id: 1, name: 'City standard', base_fare: 1500, included_meters: 1000, per_km: 700, per_wait_minute: 100, minimum_fare: 2000, waiting_kph: 5, rounding: 100 }]
+const fares = [{ id: 1, name: 'City standard', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }]
 const settings = { id: 1, hotline: '+95 9 000 000 000', default_fare_id: 1 }
 
 function dayKey(date) {

@@ -131,7 +131,7 @@ class TripScreen extends StatelessWidget {
                     ),
                   if ((amounts['adjustment_mmk'] as int) > 0)
                     InfoRow(
-                      t('Minimum / rounding'),
+                      t('Fare adjustment'),
                       '${mmk(amounts['adjustment_mmk'] as int)} MMK',
                     ),
                 ],

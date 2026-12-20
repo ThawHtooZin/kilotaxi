@@ -14,7 +14,7 @@ Local ordered coordinates contain latitude, longitude, accuracy and timestamp. T
 
 ## FareConfiguration
 
-A named preset has base fare, included metres, rate per kilometre, waiting rate per minute, minimum fare, waiting speed threshold in km/h and rounding increment in MMK. Values are nonnegative. The increment must be positive. A default preset is available locally.
+A named preset has a base fare, included metres, rate per kilometre, waiting block duration in minutes, charge per completed block and rounding increment in MMK. Values are nonnegative. Block duration and rounding must be positive. A default preset is available locally.
 
 ## AppSettings
 

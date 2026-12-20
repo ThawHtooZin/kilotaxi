@@ -11,6 +11,6 @@ class FarePreset extends Model
 
     protected $fillable = [
         'name', 'base_fare', 'included_meters', 'per_km', 'per_wait_minute',
-        'minimum_fare', 'waiting_kph', 'rounding',
+        'minimum_fare', 'waiting_kph', 'rounding', 'waiting_block_minutes', 'waiting_block_amount',
     ];
 }

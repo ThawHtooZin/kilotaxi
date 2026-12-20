@@ -45,17 +45,17 @@ The driver can open trip history and inspect a completed trip's fare breakdown a
 
 ## 3. Fare calculation
 
-The admin supplies a base fare, included distance, price per km, waiting rate per minute, minimum fare and rounding increment. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK.
+The admin supplies a base fare, included distance, price per km, waiting block duration and charge, and rounding increment. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK. The default includes no distance and uses a 1 MMK rounding increment.
 
-Proposed calculation for review
+The calculation uses the fare snapshot from the start of the trip.
 
 1. Begin with the base fare.
 2. Charge for distance beyond the included distance, proportionally to meters traveled.
-3. Charge for time between Start waiting and Get in at the waiting rate.
+3. Charge for each completed waiting block between Start waiting and Get in. The default is 1,000 MMK per 5 minutes. An incomplete block adds no charge.
 4. Add the selected fixed-price extras.
-5. Apply the minimum fare, then round up to the configured increment.
+5. Round up to the configured increment. New fares have no minimum fare.
 
-For example, a base of 1,500 MMK with 1 km included, 700 MMK per additional km, 100 MMK per waiting minute, 3 km traveled, 2 minutes waiting and a 500 MMK extra produces 3,600 MMK before any minimum or rounding adjustment.
+With the default rates, 0.2 km costs 1,640 MMK before waiting or extras. A 2 km trip costs 2,900 MMK. Five minutes of pickup waiting adds 1,000 MMK.
 
 The current draft charges waiting before pickup. Whether stopped traffic during a trip should also count as waiting is open. The earlier fare configuration has a speed threshold field, retained for compatibility, which this flow does not use to charge during driving.
 
@@ -64,7 +64,7 @@ Each trip retains the fare snapshot used at its start. Admin changes apply to su
 ## 4. Location and synchronization
 
 - Record timestamped GPS points during driving. Connect successive valid points into a polyline in capture order. Do not calculate a suggested route.
-- Ignore poor-accuracy readings and implausible jumps. Preserve a break when tracking resumes after an interruption.
+- Ignore poor-accuracy readings, stationary drift and implausible jumps. Preserve a break when tracking resumes after an interruption.
 - Store the active trip, points and completed trips in local SQLite. GPS capture and fare calculation can continue without map tiles or an API connection.
 - Submit completed trips, fare snapshots, extras and recorded points to the API. Retry unsynced trips for the same signed-in driver. A client trip ID prevents duplicate submissions.
 - The API issues a driver-specific encrypted fare authorization with each configuration download. The server checks the submitted rates and extras against it and recalculates the total. Older trips without an authorization remain local until a migration policy is agreed.
@@ -77,13 +77,13 @@ OpenStreetMap data is available for use, while its public tile service has usage
 
 The existing React dashboard provides driver management, fare settings, hotline settings and trip history. Extra-charge presets are managed in Fare settings. Laravel provides phone/password login for drivers, token-protected configuration and trip submission, plus admin-only management endpoints. The API uses SQLite in local development.
 
-The trip detail API includes stored route points. The current dashboard trip list shows totals and distance. A dashboard route visualization remains a later design decision.
+The dashboard trip detail shows recorded GPS points. With a configured self-hosted OSRM service, it can display a road-matched trace for completed trips. Matching leaves the original points and fare unchanged. The live mobile map shows the recorded GPS trace.
 
 ## 6. Acceptance checks
 
 - Customer sees only the hotline content and back control, and tapping the number opens the dialer.
 - A driver can sign in using an admin-created phone/password account. Disabled accounts cannot sign in.
-- Starting waiting advances the clock and fare. Get in begins GPS tracking after permission is granted.
+- Starting waiting advances the clock. The fare increases after each completed waiting block. Get in begins GPS tracking after permission is granted.
 - A configured extra updates the total and can be removed.
 - Finishing saves the breakdown and actual route to local history. The API receives the completed trip when available.
 - Repeated sync does not duplicate the trip. Changing rates during a trip leaves its snapshot unchanged.
@@ -93,7 +93,7 @@ The trip detail API includes stored route points. The current dashboard trip lis
 
 1. Does waiting time also accrue when the taxi stops in traffic after pickup, or only before Get in?
 2. What exact extra-charge buttons should appear? Please share the example image when ready. Should +2 passengers replace +1 or be added separately?
-3. Should the base fare include a fixed initial distance, and should fares round up to a particular MMK increment?
+3. Should the configured included distance or rounding increment differ from the current defaults?
 4. Should drivers be able to end a trip when GPS never became available, and how should the app flag it?
 5. What language should the first release use, English, Burmese or both?
 
@@ -167,4 +167,4 @@ The server verifies each submitted fare against the encrypted authorization issu
 
 The current mobile flow excludes customer booking, payments, receipts, printer setup, earnings reports and driver-editable fare settings. The existing dashboard is used for the minimum supporting controls. Dashboard layout and route visualization can be designed together later.
 
-Automated checks cover fare calculation, minimum rounding, trip recovery data, driver account creation, login, account disabling, fare verification and duplicate submissions. A simulator build verifies screen rendering. Real-road GPS accuracy, background behavior and low-connectivity recovery still need device testing.
+Automated checks cover distance charges, completed waiting blocks, rounding, trip recovery data, driver account creation, login, account disabling, fare verification and duplicate submissions. A simulator build verifies screen rendering. Real-road GPS accuracy, background behavior and low-connectivity recovery still need device testing.

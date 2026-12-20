@@ -44,6 +44,10 @@ class FleetAuthController extends Controller
 
     public function driverLogin(Request $request, DriverFleetController $fleet): JsonResponse
     {
+        if ($request->header('X-Fare-Model') !== 'blocks-v1') {
+            return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
+        }
+
         $data = $request->validate([
             'phone' => ['required', 'string', 'max:40', 'regex:/^[+0-9 ()-]+$/'],
             'password' => ['required', 'string', 'max:128'],
