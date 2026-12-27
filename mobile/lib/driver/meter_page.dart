@@ -242,56 +242,56 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
               'No extra charges have been configured.',
               color: KiloColors.muted,
             ),
-          LayoutBuilder(
-            builder: (context, constraints) => Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (var i = 0; i < presets.length; i++)
-                  SizedBox(
-                    width: (constraints.maxWidth - 10) / 2,
-                    child: KTap(
-                      onTap: () => Navigator.of(sheet).pop(i),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: KiloColors.raised,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: KiloColors.line),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ExtraIcon(
-                                presets[i]['icon'] as String?,
-                                color: KiloColors.amber,
-                                size: 24,
-                              ),
-                              const SizedBox(height: 7),
-                              KText(
-                                presets[i]['label'] as String,
-                                weight: FontWeight.w700,
-                              ),
-                              const SizedBox(height: 3),
-                              KText(
-                                '${money(intValue(presets[i]['amount']))} MMK',
-                                color: KiloColors.amber,
-                                size: 13,
-                                weight: FontWeight.w600,
-                                numeric: true,
-                              ),
-                            ],
-                          ),
-                        ),
+          for (var i = 0; i < presets.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            KTap(
+              onTap: () => Navigator.of(sheet).pop(i),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: KiloColors.raised,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: KiloColors.line),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: KiloColors.amber.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: ExtraIcon(
+                        presets[i]['icon'] as String?,
+                        color: KiloColors.amber,
+                        size: 30,
                       ),
                     ),
-                  ),
-              ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: KText(
+                        presets[i]['label'] as String,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    KText(
+                      '${money(intValue(presets[i]['amount']))} MMK',
+                      color: KiloColors.amber,
+                      size: 14,
+                      weight: FontWeight.w600,
+                      numeric: true,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
           if (trip != null && trip.extras.isNotEmpty) ...[
             const SizedBox(height: 10),
             const KText(

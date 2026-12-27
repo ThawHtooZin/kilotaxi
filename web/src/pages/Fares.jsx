@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Banknote, CirclePlus, Luggage, Moon, PawPrint, Pencil, Plane, Plus, Route, Star, Trash2, UsersRound, Waves } from 'lucide-react'
 import { useFleet, useFleetResource } from '../lib/FleetContext'
 import { Notice, PageHeading } from '../components/PageParts'
 import Modal from '../components/Modal'
@@ -11,7 +11,16 @@ const fields = [
   ['waiting_block_amount', 'Charge per completed block (MMK)'], ['rounding', 'Round up to (MMK)'],
 ]
 const empty = { name: '', area: 'city', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }
-const icons = ['plus', 'passenger', 'luggage', 'airport', 'pet', 'highway', 'bridge', 'night', 'demand']
+const icons = [
+  ['plus', 'Extra', CirclePlus], ['passenger', 'Passenger', UsersRound], ['luggage', 'Luggage', Luggage],
+  ['airport', 'Airport', Plane], ['pet', 'Pet', PawPrint], ['highway', 'Highway', Route],
+  ['bridge', 'Bridge', Waves], ['night', 'Night', Moon], ['demand', 'Demand', Banknote],
+]
+
+function ChargeIcon({ name, size = 20 }) {
+  const Icon = (icons.find(([key]) => key === name) || icons[0])[2]
+  return <Icon size={size} aria-hidden="true" />
+}
 
 function FareForm({ fare, onClose, onSave }) {
   const [form, setForm] = useState(fare || empty)
@@ -55,9 +64,17 @@ function ExtraChargeForm({ charge, onClose, onSave }) {
         placeholder="+1 passenger" onChange={(event) => setForm({ ...form, label: event.target.value })} /></label>
       <label className="field-label">Amount (MMK)<input className="field" type="number" min="1" max="10000000" required
         value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
-      <label className="field-label">Icon<select className="field" value={form.icon || 'plus'} onChange={(event) => setForm({ ...form, icon: event.target.value })}>
-        {icons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
-      </select></label>
+      <fieldset>
+        <legend className="field-label mb-2">Icon</legend>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {icons.map(([key, label]) => <button key={key} type="button" aria-pressed={(form.icon || 'plus') === key}
+            onClick={() => setForm({ ...form, icon: key })}
+            className={'flex min-h-18 flex-col items-center justify-center gap-1 rounded-xl border text-xs font-semibold ' +
+              ((form.icon || 'plus') === key ? 'border-forest bg-pale text-forest-dark' : 'border-rule text-muted hover:bg-paper')}>
+            <ChargeIcon name={key} size={24} />{label}
+          </button>)}
+        </div>
+      </fieldset>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={Boolean(form.enabled)}
         onChange={(event) => setForm({ ...form, enabled: event.target.checked })} className="accent-forest" /> Enabled</label>
       <Notice error={error} />
@@ -95,6 +112,7 @@ function ExtraCharges() {
     <Notice error={error || actionError} />
     {!data?.length && <p className="mt-4 text-sm text-muted">No extra charges configured.</p>}
     {data?.map((charge) => <div key={charge.id} className="mt-3 flex items-center gap-3 border-t border-rule pt-3 text-sm">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-pale text-forest"><ChargeIcon name={charge.icon} /></span>
       <span className="flex-1 font-semibold">{charge.label} {!Number(charge.enabled) && '(Disabled)'}</span>
       <span>{money(charge.amount)} MMK</span>
       <button className="button" onClick={() => edit(charge)} aria-label={'Edit ' + charge.label}><Pencil size={15} /></button>
