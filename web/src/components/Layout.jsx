@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Banknote, CarFront, ChevronRight, CircleHelp, LayoutDashboard, LogOut, Menu, Phone, Route, X } from 'lucide-react'
+import { Banknote, CarFront, ChevronRight, CircleHelp, LayoutDashboard, LogOut, Menu, Phone, Route, Settings, X } from 'lucide-react'
 import { useFleet } from '../lib/FleetContext'
 
 export const navigation = [
@@ -8,6 +8,7 @@ export const navigation = [
   { id: 'drivers', label: 'Drivers', icon: CarFront },
   { id: 'fares', label: 'Fare settings', icon: Banknote },
   { id: 'hotline', label: 'Taxi hotline', icon: Phone },
+  { id: 'tools', label: 'Driver tools', icon: Settings },
 ]
 
 export function TaxiMark({ size = 25 }) {

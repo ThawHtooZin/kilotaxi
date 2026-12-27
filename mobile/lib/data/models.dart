@@ -9,6 +9,7 @@ int intValue(dynamic value, [int fallback = 0]) => value is num
 class FareConfig {
   final int id;
   final String name;
+  final String? area;
   final int baseFare;
   final int includedMeters;
   final int perKm;
@@ -23,6 +24,7 @@ class FareConfig {
   const FareConfig({
     this.id = 0,
     this.name = 'Default',
+    this.area,
     this.baseFare = 1500,
     this.includedMeters = 0,
     this.perKm = 700,
@@ -39,6 +41,7 @@ class FareConfig {
     return FareConfig(
       id: intValue(json['id']),
       name: json['name'] as String? ?? 'Default',
+      area: json['area'] as String?,
       baseFare: intValue(json['base_fare'], 1500),
       includedMeters: intValue(json['included_meters'], blocks ? 0 : 1000),
       perKm: intValue(json['per_km'], 700),
@@ -62,6 +65,7 @@ class FareConfig {
 
   Json get snapshot => {
     'name': name,
+    if (area != null) 'area': area,
     'base_fare': baseFare,
     'included_meters': includedMeters,
     'per_km': perKm,
@@ -118,10 +122,13 @@ class TripPoint {
   };
 }
 
+enum TripStatus { completed, cancelled }
+
 class TripRecord {
   final String id;
   final DateTime startedAt;
   DateTime? endedAt;
+  TripStatus status;
   final FareConfig fare;
   double distanceMeters;
   int activeMs;
@@ -139,6 +146,7 @@ class TripRecord {
     required this.startedAt,
     required this.fare,
     this.endedAt,
+    this.status = TripStatus.completed,
     this.distanceMeters = 0,
     this.activeMs = 0,
     this.waitingMs = 0,
@@ -190,6 +198,9 @@ class TripRecord {
     endedAt: json['ended_at'] == null
         ? null
         : DateTime.parse(json['ended_at'] as String),
+    status: json['status'] == 'cancelled'
+        ? TripStatus.cancelled
+        : TripStatus.completed,
     fare: FareConfig.fromJson(Map<String, dynamic>.from(json['fare'] as Map)),
     distanceMeters: (json['distance_m'] as num).toDouble(),
     activeMs: intValue(json['active_ms']),
@@ -210,10 +221,32 @@ class TripRecord {
         .toList(),
   );
 
+  factory TripRecord.fromFleet(Json json, int driverId, String address) =>
+      TripRecord(
+        id: json['client_id'] as String,
+        startedAt: DateTime.parse(json['started_at'] as String),
+        endedAt: DateTime.parse(json['ended_at'] as String),
+        status: json['status'] == 'cancelled'
+            ? TripStatus.cancelled
+            : TripStatus.completed,
+        fare: FareConfig.fromJson(
+          Map<String, dynamic>.from(json['fare_snapshot'] as Map),
+        ),
+        distanceMeters: (json['distance_m'] as num).toDouble(),
+        activeMs: intValue(json['active_seconds']) * 1000,
+        waitingMs: intValue(json['waiting_seconds']) * 1000,
+        extras: (json['extras'] as List? ?? [])
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList(),
+        fleetDriverId: driverId,
+        fleetAddress: address,
+      );
+
   Json toJson({bool includePoints = false}) => {
     'id': id,
     'started_at': startedAt.toUtc().toIso8601String(),
     'ended_at': endedAt?.toUtc().toIso8601String(),
+    'status': status.name,
     'fare': fare.toJson(),
     'distance_m': distanceMeters,
     'active_ms': activeMs,
@@ -228,6 +261,7 @@ class TripRecord {
 
   Json submission() => {
     'client_id': id,
+    'status': status.name,
     'started_at': startedAt.toUtc().toIso8601String(),
     'ended_at': endedAt!.toUtc().toIso8601String(),
     'distance_m': distanceMeters.round(),

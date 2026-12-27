@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminFleetController;
 use App\Http\Controllers\DriverFleetController;
 use App\Http\Controllers\FleetAuthController;
+use App\Http\Controllers\FleetToolsController;
 use App\Http\Controllers\TripRouteController;
 use App\Http\Middleware\FleetAccess;
 use Illuminate\Support\Facades\Route;
@@ -35,11 +36,23 @@ Route::prefix('v1')->group(function () {
         Route::delete('/extra-charges/{charge}', [AdminFleetController::class, 'deleteExtraCharge'])->whereNumber('charge');
         Route::get('/settings', [AdminFleetController::class, 'settings']);
         Route::patch('/settings', [AdminFleetController::class, 'updateSettings']);
+        Route::get('/wallets', [FleetToolsController::class, 'wallets']);
+        Route::post('/wallets', [FleetToolsController::class, 'adjustWallet']);
+        Route::get('/policy', [FleetToolsController::class, 'policy']);
+        Route::patch('/policy', [FleetToolsController::class, 'updatePolicy']);
+        Route::get('/announcements', [FleetToolsController::class, 'announcements']);
+        Route::post('/announcements', [FleetToolsController::class, 'saveAnnouncement']);
+        Route::patch('/announcements/{announcement}', [FleetToolsController::class, 'saveAnnouncement'])->whereNumber('announcement');
+        Route::delete('/announcements/{announcement}', [FleetToolsController::class, 'deleteAnnouncement'])->whereNumber('announcement');
     });
 
     Route::prefix('driver')->middleware(['auth:sanctum', FleetAccess::class.':driver'])->group(function () {
         Route::get('/config', [DriverFleetController::class, 'config']);
         Route::post('/logout', [FleetAuthController::class, 'logout']);
         Route::post('/trips', [DriverFleetController::class, 'submitTrip']);
+        Route::get('/trips', [DriverFleetController::class, 'history']);
+        Route::get('/trips/{clientId}/points', [DriverFleetController::class, 'tripPoints'])->whereUuid('clientId');
+        Route::get('/tools', [FleetToolsController::class, 'driverTools']);
+        Route::post('/announcements/{announcement}/read', [FleetToolsController::class, 'readAnnouncement'])->whereNumber('announcement');
     });
 });

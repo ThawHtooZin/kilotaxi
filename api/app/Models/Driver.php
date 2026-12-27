@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -17,6 +18,13 @@ class Driver extends Authenticatable
     protected $hidden = ['password', 'login_phone'];
 
     protected $appends = ['has_password'];
+
+    protected static function booted(): void
+    {
+        static::created(function (Driver $driver) {
+            $driver->wallet()->create(['currency' => 'MMK']);
+        });
+    }
 
     public function getHasPasswordAttribute(): bool
     {
@@ -38,5 +46,10 @@ class Driver extends Authenticatable
     public function trips(): HasMany
     {
         return $this->hasMany(Trip::class);
+    }
+
+    public function wallet(): HasOne
+    {
+        return $this->hasOne(DriverWallet::class);
     }
 }

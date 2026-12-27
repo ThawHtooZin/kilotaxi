@@ -13,6 +13,30 @@ class DriverMobileFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_each_driver_has_a_wallet_and_history_is_scoped_to_the_driver(): void
+    {
+        $driver = Driver::factory()->create();
+        $other = Driver::factory()->create();
+        $this->assertDatabaseHas('driver_wallets', ['driver_id' => $driver->id, 'currency' => 'MMK']);
+        $this->assertDatabaseHas('driver_wallets', ['driver_id' => $other->id, 'currency' => 'MMK']);
+
+        $tripData = [
+            'started_at' => now()->subMinutes(10), 'ended_at' => now(),
+            'distance_m' => 1000, 'active_seconds' => 600, 'waiting_seconds' => 0,
+            'total_mmk' => 1500, 'breakdown' => [], 'extras' => [],
+            'fare_snapshot' => [], 'route_points' => [], 'status' => 'completed',
+        ];
+        $ownTrip = $driver->trips()->create([...$tripData, 'client_id' => (string) Str::uuid()]);
+        $otherTrip = $other->trips()->create([...$tripData, 'client_id' => (string) Str::uuid()]);
+        $headers = ['Authorization' => 'Bearer '.$driver->createToken('driver', ['driver'])->plainTextToken];
+
+        $this->getJson('/api/v1/driver/trips', $headers)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.client_id', $ownTrip->client_id);
+        $this->getJson('/api/v1/driver/trips/'.$otherTrip->client_id.'/points', $headers)->assertNotFound();
+        $this->getJson('/api/v1/driver/tools', $headers)
+            ->assertOk()->assertJsonPath('wallet.id', $driver->wallet->id)->assertJsonPath('wallet.balance', 0);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

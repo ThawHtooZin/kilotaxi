@@ -20,23 +20,41 @@ class DriverFleetController extends Controller
         return response()->json(['hotline' => FleetSetting::findOrFail(1)->hotline]);
     }
 
+    public function history(Request $request): JsonResponse
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        $trips = $request->user()->trips()
+            ->select(['client_id', 'started_at', 'ended_at', 'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'status'])
+            ->orderByDesc('ended_at')->orderByDesc('id')->paginate(100);
+
+        return response()->json($trips);
+    }
+
+    public function tripPoints(Request $request, string $clientId): JsonResponse
+    {
+        $trip = $request->user()->trips()->where('client_id', $clientId)->firstOrFail();
+
+        return response()->json(['points' => $trip->route_points ?? []]);
+    }
+
     public function config(Request $request): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'blocks-v1') {
+        if (! in_array($request->header('X-Fare-Model'), ['blocks-v1', 'areas-v1'], true)) {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
-        return response()->json($this->driverConfig($request->user()));
+        return response()->json($this->driverConfig($request->user(), $request->header('X-Fare-Model') === 'areas-v1'));
     }
 
-    public function driverConfig(Driver $driver): array
+    public function driverConfig(Driver $driver, bool $areas = false): array
     {
         $settings = FleetSetting::findOrFail(1);
-        $fares = FarePreset::orderBy('name')->get();
+        $fares = FarePreset::orderByRaw('case when id = ? then 0 else 1 end', [$settings->default_fare_id])
+            ->orderBy('name')->get();
         $fare = $fares->firstWhere('id', $settings->default_fare_id) ?? $fares->first();
         abort_unless($fare, 503, 'No fare preset is configured.');
         $charges = DB::table('extra_charge_presets')->where('enabled', true)->orderBy('label')
-            ->get(['id', 'label', 'amount']);
+            ->get(['id', 'label', 'amount', 'icon']);
         $snapshot = $fare->only([
             'name', 'base_fare', 'included_meters', 'per_km',
             'waiting_block_minutes', 'waiting_block_amount', 'rounding',
@@ -44,6 +62,20 @@ class DriverFleetController extends Controller
         $authorizedCharges = $charges->map(fn ($charge) => [
             'label' => $charge->label, 'amount' => (int) $charge->amount,
         ])->all();
+
+        $authorizations = [];
+        if ($areas) {
+            foreach ($fares as $preset) {
+                $rates = $preset->only([
+                    'name', 'base_fare', 'included_meters', 'per_km',
+                    'waiting_block_minutes', 'waiting_block_amount', 'rounding', 'area',
+                ]);
+                $authorizations[$preset->id] = Crypt::encryptString(json_encode([
+                    'driver_id' => $driver->id, 'fare' => $rates, 'charges' => $authorizedCharges,
+                    'commission_mmk' => (int) $settings->commission_mmk,
+                ], JSON_THROW_ON_ERROR));
+            }
+        }
 
         return [
             'driver' => $driver->only(['id', 'name', 'phone', 'vehicle_model', 'registration']),
@@ -53,6 +85,7 @@ class DriverFleetController extends Controller
             'fare_authorization' => Crypt::encryptString(json_encode([
                 'driver_id' => $driver->id, 'fare' => $snapshot, 'charges' => $authorizedCharges,
             ], JSON_THROW_ON_ERROR)),
+            ...($areas ? ['fare_authorizations' => $authorizations] : []),
             'hotline' => $settings->hotline,
         ];
     }
@@ -61,6 +94,7 @@ class DriverFleetController extends Controller
     {
         $usesWaitingBlocks = $request->input('fare_snapshot.waiting_block_minutes') !== null;
         $data = $request->validate([
+            'status' => ['sometimes', 'string', 'in:completed,cancelled'],
             'client_id' => ['required', 'uuid'],
             'started_at' => ['required', 'date'],
             'ended_at' => ['required', 'date', 'after_or_equal:started_at'],
@@ -78,7 +112,8 @@ class DriverFleetController extends Controller
             'extras.*' => ['array:label,amount'],
             'extras.*.label' => ['required', 'string', 'max:100'],
             'extras.*.amount' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,rounding'],
+            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,rounding,area'],
+            'fare_snapshot.area' => ['sometimes', 'string', 'in:city,outside'],
             'fare_snapshot.name' => ['required', 'string', 'max:100'],
             'fare_snapshot.base_fare' => ['required', 'integer', 'min:0'],
             'fare_snapshot.included_meters' => ['required', 'integer', 'min:0'],
@@ -101,20 +136,24 @@ class DriverFleetController extends Controller
             'route_points.*.break_before' => ['sometimes', 'boolean'],
         ]);
 
-        $this->verifyFare($data, $request->user()->id);
+        $commission = $this->verifyFare($data, $request->user()->id);
         unset($data['fare_authorization']);
+        $data['status'] ??= 'completed';
+        if ($data['status'] === 'cancelled') {
+            $data['total_mmk'] = 0;
+        }
 
         $data['started_at'] = CarbonImmutable::parse($data['started_at'])->utc()->format('Y-m-d H:i:s');
         $data['ended_at'] = CarbonImmutable::parse($data['ended_at'])->utc()->format('Y-m-d H:i:s');
         $driver = $request->user();
 
-        return DB::transaction(function () use ($data, $driver) {
+        return DB::transaction(function () use ($data, $driver, $commission) {
             $trip = $driver->trips()->firstOrCreate(['client_id' => $data['client_id']], $data);
 
             if (! $trip->wasRecentlyCreated) {
                 $existing = $trip->only([
                     'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk',
-                    'breakdown', 'extras', 'fare_snapshot', 'route_points',
+                    'breakdown', 'extras', 'fare_snapshot', 'route_points', 'status',
                 ]);
                 $incoming = array_intersect_key($data, $existing);
                 if ($existing != $incoming
@@ -124,11 +163,21 @@ class DriverFleetController extends Controller
                 }
             }
 
+            if ($trip->wasRecentlyCreated && $trip->status === 'completed') {
+                if ($commission > 0) {
+                    DB::table('wallet_entries')->insert([
+                        'driver_id' => $driver->id, 'wallet_id' => $driver->wallet()->firstOrFail()->id, 'trip_id' => $trip->id,
+                        'amount' => -$commission, 'reason' => 'Trip commission',
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+
             return response()->json(['id' => $trip->id, 'client_id' => $trip->client_id]);
         });
     }
 
-    private function verifyFare(array $data, int $driverId): void
+    private function verifyFare(array $data, int $driverId): int
     {
         try {
             $authorization = json_decode(Crypt::decryptString($data['fare_authorization']), true, flags: JSON_THROW_ON_ERROR);
@@ -163,5 +212,7 @@ class DriverFleetController extends Controller
         if ($expected != $data['breakdown'] || $total !== (int) $data['total_mmk']) {
             throw ValidationException::withMessages(['total_mmk' => 'The fare breakdown does not match the authorized rates.']);
         }
+
+        return (int) ($authorization['commission_mmk'] ?? 0);
     }
 }

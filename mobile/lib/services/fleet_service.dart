@@ -50,33 +50,48 @@ class FleetService {
     return result;
   }
 
+  Future<Json> _withFareModel(
+    Future<http.Response> Function(String model) request,
+  ) async {
+    var model = 'areas-v1';
+    var response = await request(model);
+    if (response.statusCode == 426) {
+      model = 'blocks-v1';
+      response = await request(model);
+    }
+    final result = await _decode(response);
+    return {...result, '_fare_model': model};
+  }
+
   Future<Json> config(String base, String credential) async {
-    final response = await http
-        .get(
-          _uri(base, '/driver/config'),
-          headers: {
-            'Accept': 'application/json',
-            'X-Fare-Model': 'blocks-v1',
-            'Authorization': 'Bearer $credential',
-          },
-        )
-        .timeout(const Duration(seconds: 5));
-    return _decode(response);
+    return _withFareModel(
+      (model) => http
+          .get(
+            _uri(base, '/driver/config'),
+            headers: {
+              'Accept': 'application/json',
+              'X-Fare-Model': model,
+              'Authorization': 'Bearer $credential',
+            },
+          )
+          .timeout(const Duration(seconds: 5)),
+    );
   }
 
   Future<Json> login(String base, String phone, String password) async {
-    final response = await http
-        .post(
-          _uri(base, '/driver/login'),
-          headers: {
-            'Accept': 'application/json',
-            'X-Fare-Model': 'blocks-v1',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({'phone': phone, 'password': password}),
-        )
-        .timeout(const Duration(seconds: 12));
-    return _decode(response);
+    return _withFareModel(
+      (model) => http
+          .post(
+            _uri(base, '/driver/login'),
+            headers: {
+              'Accept': 'application/json',
+              'X-Fare-Model': model,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'phone': phone, 'password': password}),
+          )
+          .timeout(const Duration(seconds: 12)),
+    );
   }
 
   Future<void> logout(String base, String credential) async {
@@ -111,6 +126,67 @@ class FleetService {
           body: jsonEncode(trip.submission()),
         )
         .timeout(const Duration(seconds: 15));
+    await _decode(response);
+  }
+
+  Future<Json> tools(String base, String credential) async {
+    final response = await http
+        .get(
+          _uri(base, '/driver/tools'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $credential',
+          },
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Json> history(String base, String credential, int page) async {
+    final response = await http
+        .get(
+          _uri(base, '/driver/trips?page=$page'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $credential',
+          },
+        )
+        .timeout(const Duration(seconds: 15));
+    return _decode(response);
+  }
+
+  Future<List<TripPoint>> tripPoints(
+    String base,
+    String credential,
+    String id,
+  ) async {
+    final response = await http
+        .get(
+          _uri(base, '/driver/trips/$id/points'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $credential',
+          },
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = await _decode(response);
+    return (data['points'] as List)
+        .map(
+          (item) => TripPoint.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
+  }
+
+  Future<void> readAnnouncement(String base, String credential, int id) async {
+    final response = await http
+        .post(
+          _uri(base, '/driver/announcements/$id/read'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $credential',
+          },
+        )
+        .timeout(const Duration(seconds: 10));
     await _decode(response);
   }
 }

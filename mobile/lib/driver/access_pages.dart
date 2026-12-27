@@ -1,11 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../data/local_store.dart';
 import '../design/kilo_ui.dart';
 import '../design/navigation.dart';
 import '../meter/meter_controller.dart';
-import '../services/fleet_service.dart';
 import 'meter_page.dart';
 
 class RolePage extends StatefulWidget {
@@ -261,60 +258,19 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final phone = TextEditingController();
   final password = TextEditingController();
-  late final TextEditingController server;
   bool showPassword = false;
-  bool showServer = false;
   bool busy = false;
-  bool testingServer = false;
   String error = '';
-  String serverStatus = '';
-
-  @override
-  void initState() {
-    super.initState();
-    server = TextEditingController(
-      text: widget.controller.settings['api_url'] as String? ?? '',
-    );
-  }
 
   @override
   void dispose() {
     phone.dispose();
     password.dispose();
-    server.dispose();
     super.dispose();
   }
 
-  Future<String> saveServerAddress() async {
-    final address = widget.controller.fleet.normalizeBase(server.text);
-    server.text = address;
-    if (widget.controller.settings['api_url'] != address) {
-      await widget.controller.updateSettings({'api_url': address});
-    }
-    return address;
-  }
-
-  Future<void> testServer() async {
-    if (busy || testingServer) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      testingServer = true;
-      error = '';
-      serverStatus = '';
-    });
-    try {
-      final address = await saveServerAddress();
-      await widget.controller.fleet.contact(address);
-      if (mounted) setState(() => serverStatus = 'Fleet server connected.');
-    } catch (failure) {
-      if (mounted) setState(() => error = friendlyError(failure));
-    } finally {
-      if (mounted) setState(() => testingServer = false);
-    }
-  }
-
   Future<void> submit() async {
-    if (busy || testingServer) return;
+    if (busy) return;
     if (phone.text.trim().isEmpty || password.text.isEmpty) {
       setState(() => error = 'Enter your phone number and password.');
       return;
@@ -325,40 +281,11 @@ class _LoginPageState extends State<LoginPage> {
       error = '';
     });
     try {
-      if (kDebugMode && showServer) await saveServerAddress();
       await widget.controller.signIn(phone.text.trim(), password.text);
       if (!mounted) return;
       Navigator.of(
         context,
       ).pushReplacement(kiloRoute(MeterPage(controller: widget.controller)));
-    } catch (failure) {
-      if (mounted) setState(() => error = friendlyError(failure));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> preview() async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = '';
-    });
-    final demo = MeterController(
-      LocalStore(databaseName: 'kilo_taxi_preview.db'),
-      FleetService(),
-      preview: true,
-    );
-    try {
-      await demo.initialize();
-      if (!mounted) {
-        demo.dispose();
-        await demo.store.close();
-        return;
-      }
-      await Navigator.of(context).push(kiloRoute(MeterPage(controller: demo)));
-      demo.dispose();
-      await demo.store.close();
     } catch (failure) {
       if (mounted) setState(() => error = friendlyError(failure));
     } finally {
@@ -429,66 +356,6 @@ class _LoginPageState extends State<LoginPage> {
                 onTap: busy ? null : submit,
                 icon: KSymbol.arrow,
               ),
-              if (kDebugMode) ...[
-                const SizedBox(height: 20),
-                KTap(
-                  onTap: () => setState(() => showServer = !showServer),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: KText(
-                      showServer
-                          ? 'Hide development server'
-                          : 'Development server',
-                      color: KiloColors.amber,
-                      size: 14,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (showServer) ...[
-                  const KText(
-                    'On a physical phone, use your Mac’s LAN address and include /api/v1.',
-                    color: KiloColors.muted,
-                    size: 14,
-                  ),
-                  const SizedBox(height: 12),
-                  KField(
-                    label: 'API address',
-                    hint: 'http://192.168.x.x:8000/api/v1',
-                    controller: server,
-                    icon: KSymbol.route,
-                    keyboard: TextInputType.url,
-                  ),
-                  const SizedBox(height: 8),
-                  KTap(
-                    onTap: busy || testingServer ? null : testServer,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: KText(
-                        testingServer ? 'Testing…' : 'Save and test connection',
-                        color: KiloColors.amber,
-                        size: 14,
-                        weight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (serverStatus.isNotEmpty)
-                    KText(serverStatus, color: KiloColors.muted, size: 14),
-                ],
-                Center(
-                  child: KTap(
-                    onTap: busy ? null : preview,
-                    child: const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: KText(
-                        'Preview meter design',
-                        color: KiloColors.muted,
-                        size: 14,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

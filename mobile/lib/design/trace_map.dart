@@ -9,11 +9,17 @@ class KTraceMap extends StatefulWidget {
   final List<TripPoint> points;
   final bool live;
   final double height;
+  final String tileTemplate;
+  final String attribution;
+  final String attributionUrl;
   const KTraceMap({
     super.key,
     required this.points,
     this.live = false,
     this.height = 184,
+    this.tileTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    this.attribution = '© OpenStreetMap contributors',
+    this.attributionUrl = 'https://www.openstreetmap.org/copyright',
   });
 
   @override
@@ -146,9 +152,13 @@ class _KTraceMapState extends State<KTraceMap> {
                       ),
                       children: [
                         TileLayer(
-                          urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.example.kilo_taxi_mobile',
+                          urlTemplate: widget.tileTemplate,
+                          tileProvider: NetworkTileProvider(
+                            headers: {
+                              'User-Agent':
+                                  'KiloTaxi/1.0 (+https://kilotaxiapi.protechmm.com)',
+                            },
+                          ),
                         ),
                         PolylineLayer(
                           polylines: [
@@ -207,7 +217,7 @@ class _KTraceMapState extends State<KTraceMap> {
                       bottom: 4,
                       child: KTap(
                         onTap: () => launchUrl(
-                          Uri.parse('https://www.openstreetmap.org/copyright'),
+                          Uri.parse(widget.attributionUrl),
                           mode: LaunchMode.externalApplication,
                         ),
                         child: Container(
@@ -216,8 +226,8 @@ class _KTraceMapState extends State<KTraceMap> {
                             vertical: 3,
                           ),
                           color: const Color(0xeaffffff),
-                          child: const KText(
-                            '© OpenStreetMap contributors',
+                          child: KText(
+                            widget.attribution,
                             size: 9,
                             color: KiloColors.ink,
                           ),

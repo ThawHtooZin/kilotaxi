@@ -83,12 +83,18 @@ class TripScreen extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    t('Total fare'),
+                    t(
+                      trip.status == TripStatus.cancelled
+                          ? 'Status'
+                          : 'Total fare',
+                    ),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${mmk(trip.total)} MMK',
+                    trip.status == TripStatus.cancelled
+                        ? t('Cancelled')
+                        : '${mmk(trip.total)} MMK',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.bold,
@@ -111,29 +117,31 @@ class TripScreen extends StatelessWidget {
                   InfoRow(t('Duration'), duration(trip.activeMs)),
                   InfoRow(t('Waiting'), duration(trip.waitingMs)),
                   InfoRow('Fare preset', trip.fare.name),
-                  const Divider(),
-                  InfoRow(
-                    t('Base fare'),
-                    '${mmk(amounts['base_mmk'] as int)} MMK',
-                  ),
-                  InfoRow(
-                    t('Distance charge'),
-                    '${mmk(amounts['distance_mmk'] as int)} MMK',
-                  ),
-                  InfoRow(
-                    t('Waiting charge'),
-                    '${mmk(amounts['waiting_mmk'] as int)} MMK',
-                  ),
-                  for (final extra in trip.extras)
+                  if (trip.status != TripStatus.cancelled) ...[
+                    const Divider(),
                     InfoRow(
-                      extra['label'] as String,
-                      '${mmk(intValue(extra['amount']))} MMK',
+                      t('Base fare'),
+                      '${mmk(amounts['base_mmk'] as int)} MMK',
                     ),
-                  if ((amounts['adjustment_mmk'] as int) > 0)
                     InfoRow(
-                      t('Fare adjustment'),
-                      '${mmk(amounts['adjustment_mmk'] as int)} MMK',
+                      t('Distance charge'),
+                      '${mmk(amounts['distance_mmk'] as int)} MMK',
                     ),
+                    InfoRow(
+                      t('Waiting charge'),
+                      '${mmk(amounts['waiting_mmk'] as int)} MMK',
+                    ),
+                    for (final extra in trip.extras)
+                      InfoRow(
+                        extra['label'] as String,
+                        '${mmk(intValue(extra['amount']))} MMK',
+                      ),
+                    if ((amounts['adjustment_mmk'] as int) > 0)
+                      InfoRow(
+                        t('Fare adjustment'),
+                        '${mmk(amounts['adjustment_mmk'] as int)} MMK',
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -143,38 +151,40 @@ class TripScreen extends StatelessWidget {
           const SizedBox(height: 8),
           RouteMap(points: trip.points),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            icon: const Icon(Icons.share),
-            label: Text(t('Share receipt')),
-            onPressed: () => runAction(context, () async {
-              await SharePlus.instance.share(
-                ShareParams(
-                  text: receiptService.text(trip, controller.settings),
-                ),
-              );
-            }),
-          ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.print_outlined),
-            label: Text(t('Print receipt')),
-            onPressed: () => runAction(context, () async {
-              if (!await _preview(context)) return;
-              await receiptService.printText(
-                receiptService.text(trip, controller.settings),
-                controller.settings,
-              );
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Receipt sent to printer.')),
+          if (trip.status != TripStatus.cancelled) ...[
+            FilledButton.icon(
+              icon: const Icon(Icons.share),
+              label: Text(t('Share receipt')),
+              onPressed: () => runAction(context, () async {
+                await SharePlus.instance.share(
+                  ShareParams(
+                    text: receiptService.text(trip, controller.settings),
+                  ),
                 );
-              }
-            }),
-          ),
-          TextButton.icon(
-            onPressed: () => _preview(context, allowPrint: false),
-            icon: const Icon(Icons.visibility_outlined),
-            label: const Text('Receipt preview'),
-          ),
+              }),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.print_outlined),
+              label: Text(t('Print receipt')),
+              onPressed: () => runAction(context, () async {
+                if (!await _preview(context)) return;
+                await receiptService.printText(
+                  receiptService.text(trip, controller.settings),
+                  controller.settings,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Receipt sent to printer.')),
+                  );
+                }
+              }),
+            ),
+            TextButton.icon(
+              onPressed: () => _preview(context, allowPrint: false),
+              icon: const Icon(Icons.visibility_outlined),
+              label: const Text('Receipt preview'),
+            ),
+          ],
         ],
       ),
     );

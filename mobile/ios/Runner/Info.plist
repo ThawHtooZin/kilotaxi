@@ -46,7 +46,7 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Location calculates distance and records the route during a taxi trip.</string>
+	<string>Show your location on the driver map and calculate trip distance and routes.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Location keeps the meter running during a trip when the screen is locked.</string>
 	<key>UIBackgroundModes</key>

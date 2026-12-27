@@ -14,7 +14,7 @@ class Trip extends Model
 
     protected $fillable = [
         'driver_id', 'client_id', 'started_at', 'ended_at', 'distance_m',
-        'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'route_points',
+        'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'route_points', 'status',
     ];
 
     protected function casts(): array

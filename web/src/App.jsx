@@ -8,6 +8,7 @@ import Trips from './pages/Trips'
 import Drivers from './pages/Drivers'
 import Fares from './pages/Fares'
 import Hotline from './pages/Hotline'
+import FleetTools from './pages/FleetTools'
 
 function currentPage() {
   const page = window.location.hash.slice(1)
@@ -68,7 +69,7 @@ function Workspace() {
   if (checkingSession) return <main className="grid min-h-screen place-items-center text-sm text-muted" role="status">Verifying session…</main>
   if (!session) return <LoginPage />
 
-  const pages = { overview: Overview, trips: Trips, drivers: Drivers, fares: Fares, hotline: Hotline }
+  const pages = { overview: Overview, trips: Trips, drivers: Drivers, fares: Fares, hotline: Hotline, tools: FleetTools }
   const Page = pages[page]
   return <Layout page={page}><Page /></Layout>
 }

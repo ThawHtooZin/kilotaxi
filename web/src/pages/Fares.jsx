@@ -10,7 +10,8 @@ const fields = [
   ['per_km', 'Rate per km (MMK)'], ['waiting_block_minutes', 'Waiting block (minutes)'],
   ['waiting_block_amount', 'Charge per completed block (MMK)'], ['rounding', 'Round up to (MMK)'],
 ]
-const empty = { name: '', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }
+const empty = { name: '', area: 'city', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }
+const icons = ['plus', 'passenger', 'luggage', 'airport', 'pet', 'highway', 'bridge', 'night', 'demand']
 
 function FareForm({ fare, onClose, onSave }) {
   const [form, setForm] = useState(fare || empty)
@@ -20,10 +21,14 @@ function FareForm({ fare, onClose, onSave }) {
     event.preventDefault()
     setBusy(true)
     const body = Object.fromEntries(fields.map(([key]) => [key, key === 'name' ? form[key].trim() : Number(form[key])]))
+    body.area = form.area || 'city'
     try { await onSave(body) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
   }
   return <Modal title={fare ? 'Edit fare preset' : 'New fare preset'} subtitle="Set the rates used for future trips." onClose={onClose}>
     <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label className="field-label sm:col-span-2">Pricing area<select className="field" value={form.area || 'city'} onChange={(event) => setForm({ ...form, area: event.target.value })}>
+        <option value="city">City</option><option value="outside">Outside city</option>
+      </select></label>
       {fields.map(([key, label]) => <label key={key} className={'field-label ' + (key === 'name' ? 'sm:col-span-2' : '')}>{label}
         <input className="field" type={key === 'name' ? 'text' : 'number'} min={['rounding', 'waiting_block_minutes'].includes(key) ? 1 : 0} required
           max={key === 'waiting_block_minutes' ? 1440 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
@@ -35,13 +40,13 @@ function FareForm({ fare, onClose, onSave }) {
 }
 
 function ExtraChargeForm({ charge, onClose, onSave }) {
-  const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true })
+  const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true, icon: 'plus' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
-    try { await onSave({ label: form.label.trim(), amount: Number(form.amount), enabled: form.enabled }) }
+    try { await onSave({ label: form.label.trim(), amount: Number(form.amount), enabled: Boolean(Number(form.enabled)), icon: form.icon || 'plus' }) }
     catch (failure) { setError(failure.message) } finally { setBusy(false) }
   }
   return <Modal title={charge ? 'Edit extra charge' : 'New extra charge'} subtitle="Drivers can select enabled charges during a trip." onClose={onClose}>
@@ -50,6 +55,9 @@ function ExtraChargeForm({ charge, onClose, onSave }) {
         placeholder="+1 passenger" onChange={(event) => setForm({ ...form, label: event.target.value })} /></label>
       <label className="field-label">Amount (MMK)<input className="field" type="number" min="1" max="10000000" required
         value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
+      <label className="field-label">Icon<select className="field" value={form.icon || 'plus'} onChange={(event) => setForm({ ...form, icon: event.target.value })}>
+        {icons.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
+      </select></label>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={Boolean(form.enabled)}
         onChange={(event) => setForm({ ...form, enabled: event.target.checked })} className="accent-forest" /> Enabled</label>
       <Notice error={error} />
@@ -124,7 +132,7 @@ export default function Fares() {
       action={<button className="button-primary" onClick={() => edit(null)}><Plus size={17} /> New preset</button>} />
     <Notice error={error || settings.error || actionError} />
     <div className="grid gap-4 xl:grid-cols-2">{data?.map((fare) => <article key={fare.id} className="panel p-6">
-      <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">Fare preset</p><h2 className="mt-1 text-xl font-semibold">{fare.name}</h2></div>
+      <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">{fare.area === 'outside' ? 'Outside city' : 'City'} fare</p><h2 className="mt-1 text-xl font-semibold">{fare.name}</h2></div>
         {settings.data?.default_fare_id === fare.id && <span className="status-pill"><Star size={13} /> Default</span>}</div>
       <dl className="mt-5 grid gap-3 text-sm">{[
         ['Base fare', money(fare.base_fare) + ' MMK'], ['Included distance', fare.included_meters + ' m'],

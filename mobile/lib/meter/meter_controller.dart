@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../data/local_store.dart';
@@ -11,23 +12,50 @@ import '../data/models.dart';
 import '../services/fleet_service.dart';
 import 'gps_quality.dart';
 
+enum MapLocationStatus {
+  locating,
+  ready,
+  stale,
+  permissionDenied,
+  permissionBlocked,
+  servicesOff,
+  unavailable,
+}
+
 class MeterController extends ChangeNotifier {
   static const productionApiBase = 'https://kilotaxiapi.protechmm.com/api/v1';
   final LocalStore store;
   final FleetService fleet;
-  final bool preview;
-  MeterController(this.store, this.fleet, {this.preview = false});
+  MeterController(this.store, this.fleet);
 
   Json settings = {};
   List<TripRecord> trips = [];
   TripRecord? active;
   bool running = false;
   bool syncing = false;
+  final List<TripRecord> pendingTrips = [];
+  Timer? _retryUploads;
+  bool refreshingHistory = false;
   bool sessionRejected = false;
   String gpsStatus = 'Waiting for GPS';
   String syncStatus = '';
   String rateStatus = 'Checking rates';
+  bool get legacyFareServer => settings['fare_model'] == 'blocks-v1';
+  String appVersion = '';
+  Json driverTools = {};
+  Map? get _mapPolicy => driverTools['policy'] as Map?;
+  String get tileTemplate =>
+      _mapPolicy?['tile_template'] as String? ??
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  String get tileAttribution => _mapPolicy?['tile_template'] == null
+      ? '© OpenStreetMap contributors'
+      : _mapPolicy?['tile_attribution'] as String? ?? 'Map attribution';
+  String get tileAttributionUrl => _mapPolicy?['tile_template'] == null
+      ? 'https://www.openstreetmap.org/copyright'
+      : _mapPolicy?['tile_attribution_url'] as String? ?? '';
   double? speedKph;
+  Position? currentPosition;
+  MapLocationStatus mapLocationStatus = MapLocationStatus.locating;
   DateTime? _lastTick;
   DateTime? _lastFixAt;
   Position? _lastPosition;
@@ -35,7 +63,12 @@ class MeterController extends ChangeNotifier {
   TripPoint? _lastPoint;
   bool _breakNext = false;
   StreamSubscription<Position>? _location;
+  StreamSubscription<Position>? _mapLocation;
+  bool _mapVisible = false;
+  bool _mapStarting = false;
+  int _mapGeneration = 0;
   Timer? _timer;
+  Timer? _mapFreshnessTimer;
   Future<void> _queue = Future.value();
 
   static Json get defaults => {
@@ -56,9 +89,7 @@ class MeterController extends ChangeNotifier {
     'selected_fare_id': 0,
     'api_url': const String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: kDebugMode
-          ? 'http://127.0.0.1:8000/api/v1'
-          : productionApiBase,
+      defaultValue: productionApiBase,
     ),
     'paired_driver_id': null,
     'phone_login_session': false,
@@ -78,15 +109,25 @@ class MeterController extends ChangeNotifier {
     orElse: () => fares.first,
   );
 
+  bool ownsTrip(TripRecord trip) =>
+      trip.fleetDriverId == settings['paired_driver_id'] &&
+      trip.fleetDriverId != null &&
+      trip.fleetAddress ==
+          (settings['api_url'] as String).replaceFirst(RegExp(r'/+$'), '');
+
   Future<void> initialize() async {
     await store.open();
+    try {
+      appVersion = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {}
     settings = {...defaults, ...?await store.read('settings')};
+    await store.remove('driver_tools');
     const configuredApi = String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: kDebugMode ? '' : productionApiBase,
+      defaultValue: productionApiBase,
     );
     if (configuredApi.isNotEmpty && settings['api_url'] != configuredApi) {
-      if (!preview) await fleet.clearToken();
+      await fleet.clearToken();
       settings = {
         ...settings,
         'api_url': configuredApi,
@@ -97,31 +138,18 @@ class MeterController extends ChangeNotifier {
       };
       await store.write('settings', settings);
     }
-    if (!preview && settings['phone_login_session'] != true) {
+    if (settings['phone_login_session'] != true) {
       try {
         await fleet.clearToken();
       } catch (_) {}
     }
-    if (preview) {
-      settings = {
-        ...settings,
-        'driver_name': 'Preview driver',
-        'paired_driver_id': -1,
-        'selected_fare_id': 0,
-        'fares': [const FareConfig().toJson()],
-        'extra_charges': [
-          {'id': 1, 'label': '+1 passenger', 'amount': 500},
-          {'id': 2, 'label': '+2 passengers', 'amount': 1000},
-          {'id': 3, 'label': 'Extra luggage', 'amount': 500},
-          {'id': 4, 'label': 'Heavy load', 'amount': 1000},
-        ],
-      };
-    }
-    active = await store.active();
-    trips = await store.trips();
+    final legacy = await store.recoverLegacyTrips();
+    active = legacy.active;
+    pendingTrips.addAll(legacy.pending);
+    if (pendingTrips.isNotEmpty) _scheduleUploads();
     if (active != null) gpsStatus = 'Trip recovered. Resume when ready.';
     notifyListeners();
-    if (!preview) unawaited(refreshFleet(silent: true));
+    unawaited(refreshFleet(silent: true));
   }
 
   Future<T> _serial<T>(Future<T> Function() operation) {
@@ -171,17 +199,244 @@ class MeterController extends ChangeNotifier {
     }
   }
 
+  Future<void> showMapLocation({bool requestPermission = true}) async {
+    _mapVisible = true;
+    if (running &&
+        active?.boarded == true &&
+        {
+          MapLocationStatus.unavailable,
+          MapLocationStatus.servicesOff,
+          MapLocationStatus.permissionDenied,
+          MapLocationStatus.permissionBlocked,
+        }.contains(mapLocationStatus)) {
+      await _restartDrivingLocation(requestPermission: false);
+      return;
+    }
+    await requestMapLocation(requestPermission: requestPermission);
+  }
+
+  Future<void> hideMapLocation() async {
+    _mapVisible = false;
+    await _stopMapLocation();
+  }
+
+  Future<void> _stopMapLocation() async {
+    _mapGeneration++;
+    _mapStarting = false;
+    _mapFreshnessTimer?.cancel();
+    _mapFreshnessTimer = null;
+    final subscription = _mapLocation;
+    _mapLocation = null;
+    await subscription?.cancel();
+  }
+
+  Future<void> requestMapLocation({bool requestPermission = true}) async {
+    if (!_mapVisible ||
+        _mapStarting ||
+        _mapLocation != null ||
+        (running && active?.boarded == true)) {
+      return;
+    }
+    final generation = ++_mapGeneration;
+    _mapStarting = true;
+    final previous = currentPosition;
+    if (previous != null &&
+        DateTime.now().toUtc().difference(previous.timestamp.toUtc()) >
+            const Duration(seconds: 30)) {
+      currentPosition = null;
+    }
+    mapLocationStatus = MapLocationStatus.locating;
+    notifyListeners();
+    bool isCurrent() => _mapVisible && generation == _mapGeneration;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (isCurrent()) {
+          currentPosition = null;
+          mapLocationStatus = MapLocationStatus.servicesOff;
+        }
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied &&
+          requestPermission &&
+          isCurrent()) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (!isCurrent()) return;
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        currentPosition = null;
+        mapLocationStatus = permission == LocationPermission.deniedForever
+            ? MapLocationStatus.permissionBlocked
+            : MapLocationStatus.permissionDenied;
+        return;
+      }
+      if (running && active?.boarded == true) return;
+      final LocationSettings mapSettings = Platform.isIOS
+          ? AppleSettings(
+              accuracy: LocationAccuracy.best,
+              distanceFilter: 0,
+              activityType: ActivityType.automotiveNavigation,
+              pauseLocationUpdatesAutomatically: false,
+              allowBackgroundLocationUpdates: false,
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.best,
+              distanceFilter: 0,
+            );
+      _mapLocation = Geolocator.getPositionStream(locationSettings: mapSettings)
+          .listen(
+            (position) {
+              if (isCurrent()) _updateMapPosition(position);
+            },
+            onError: (Object error) {
+              if (!isCurrent()) return;
+              mapLocationStatus = MapLocationStatus.unavailable;
+              final subscription = _mapLocation;
+              _mapLocation = null;
+              _mapFreshnessTimer?.cancel();
+              _mapFreshnessTimer = null;
+              _mapGeneration++;
+              unawaited(subscription?.cancel());
+              notifyListeners();
+            },
+          );
+      _mapFreshnessTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => _expireMapPosition(),
+      );
+      unawaited(_loadLastMapPosition(generation));
+    } catch (_) {
+      if (isCurrent()) mapLocationStatus = MapLocationStatus.unavailable;
+    } finally {
+      if (isCurrent()) {
+        _mapStarting = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _loadLastMapPosition(int generation) async {
+    try {
+      final position = await Geolocator.getLastKnownPosition();
+      if (_mapVisible && generation == _mapGeneration && position != null) {
+        _updateMapPosition(position);
+      }
+    } catch (_) {}
+  }
+
+  void _updateMapPosition(Position position) {
+    if (!isUsableMapFix(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
+          timestamp: position.timestamp,
+          now: DateTime.now(),
+        ) ||
+        (currentPosition != null &&
+            position.timestamp.isBefore(currentPosition!.timestamp))) {
+      return;
+    }
+    currentPosition = position;
+    mapLocationStatus = MapLocationStatus.ready;
+    notifyListeners();
+  }
+
+  void _expireMapPosition() {
+    final position = currentPosition;
+    if (position != null &&
+        mapLocationStatus == MapLocationStatus.ready &&
+        DateTime.now().toUtc().difference(position.timestamp.toUtc()) >
+            const Duration(seconds: 30)) {
+      mapLocationStatus = MapLocationStatus.stale;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openMapLocationSettings() async {
+    if (mapLocationStatus == MapLocationStatus.servicesOff) {
+      await Geolocator.openLocationSettings();
+    } else if (mapLocationStatus == MapLocationStatus.permissionBlocked) {
+      await Geolocator.openAppSettings();
+    } else if (running && active?.boarded == true) {
+      await _restartDrivingLocation(requestPermission: true);
+    } else {
+      await requestMapLocation();
+    }
+  }
+
+  Future<void> _restartDrivingLocation({
+    required bool requestPermission,
+  }) async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        mapLocationStatus = MapLocationStatus.servicesOff;
+        currentPosition = null;
+        notifyListeners();
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && requestPermission) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        mapLocationStatus = permission == LocationPermission.deniedForever
+            ? MapLocationStatus.permissionBlocked
+            : MapLocationStatus.permissionDenied;
+        currentPosition = null;
+        notifyListeners();
+        return;
+      }
+      await _serial(() async {
+        if (!running || active?.boarded != true) return;
+        _advance(DateTime.now().toUtc());
+        await _stopSources();
+        mapLocationStatus = MapLocationStatus.locating;
+        _activate();
+        notifyListeners();
+      });
+    } catch (_) {
+      mapLocationStatus = MapLocationStatus.unavailable;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _drivingLocationError() async {
+    var status = MapLocationStatus.unavailable;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        status = MapLocationStatus.servicesOff;
+      } else {
+        final permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.deniedForever) {
+          status = MapLocationStatus.permissionBlocked;
+        } else if (permission == LocationPermission.denied) {
+          status = MapLocationStatus.permissionDenied;
+        }
+      }
+    } catch (_) {}
+    if (running && active?.boarded == true) {
+      currentPosition = null;
+      mapLocationStatus = status;
+      notifyListeners();
+    }
+  }
+
   Future<void> start() async {
     await _permission();
     await _startTrip(boarded: true);
   }
 
-  Future<void> startWaiting() async {
-    if (!preview) await refreshFleet(silent: true);
+  Future<void> startWaiting({bool refresh = true}) async {
+    if (refresh) await refreshFleet(silent: true);
     if (sessionRejected) {
       throw Exception('Your driver session has expired. Sign in again.');
     }
-    if (!preview && settings['fare_authorization'] == null) {
+    if (updateRequired) {
+      throw Exception('Update Kilo Taxi before starting a new trip.');
+    }
+    if (_fareAuthorization == null) {
       throw Exception(
         'Connect to the fleet server to download the fare settings.',
       );
@@ -200,19 +455,68 @@ class MeterController extends ChangeNotifier {
         startedAt: DateTime.now().toUtc(),
         fare: selectedFare,
         boarded: boarded,
-        fareAuthorization: settings['fare_authorization'] as String?,
+        fareAuthorization: _fareAuthorization,
         fleetDriverId: settings['paired_driver_id'] == null
             ? null
             : intValue(settings['paired_driver_id']),
-        fleetAddress: settings['paired_driver_id'] == null || preview
+        fleetAddress: settings['paired_driver_id'] == null
             ? null
             : fleet.normalizeBase(settings['api_url'] as String),
       );
-      await store.saveActive(active!);
       _activate();
       _sound();
       notifyListeners();
     });
+  }
+
+  String? get _fareAuthorization {
+    final authorizations = settings['fare_authorizations'];
+    if (authorizations is Map) {
+      return authorizations[selectedFare.id.toString()] as String?;
+    }
+    return settings['fare_authorization'] as String?;
+  }
+
+  bool get updateRequired {
+    final minimum =
+        (driverTools['policy'] as Map?)?['minimum_version'] as String?;
+    if (minimum == null || appVersion.isEmpty) return false;
+    List<int> parts(String value) =>
+        value.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+    final current = parts(appVersion);
+    final required = parts(minimum);
+    for (var i = 0; i < 3; i++) {
+      final a = i < current.length ? current[i] : 0;
+      final b = i < required.length ? required[i] : 0;
+      if (a != b) return a < b;
+    }
+    return false;
+  }
+
+  Future<void> selectFare(int id) async {
+    if (active != null) {
+      throw Exception('Finish or cancel the current trip first.');
+    }
+    if (!fares.any((fare) => fare.id == id)) return;
+    await updateSettings({'selected_fare_id': id});
+  }
+
+  Future<void> refreshTools() async {
+    final credential = await fleet.token;
+    if (credential == null) return;
+    try {
+      final data = await fleet.tools(settings['api_url'] as String, credential);
+      if (credential != await fleet.token) return;
+      driverTools = data;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> readAnnouncement(int id) async {
+    final credential = await fleet.token;
+    if (credential == null) throw Exception('Sign in to read announcements.');
+    await fleet.readAnnouncement(settings['api_url'] as String, credential, id);
+    await refreshTools();
   }
 
   Future<void> resume() async {
@@ -236,10 +540,13 @@ class MeterController extends ChangeNotifier {
     speedKph = null;
     if (!active!.boarded) {
       gpsStatus = 'Waiting for passenger';
+      unawaited(requestMapLocation(requestPermission: false));
       _startClock();
       unawaited(_wakeLock());
       return;
     }
+    unawaited(_stopMapLocation());
+    _expireMapPosition();
     gpsStatus = 'Waiting for GPS';
     final LocationSettings locationSettings;
     if (Platform.isAndroid) {
@@ -285,6 +592,7 @@ class MeterController extends ChangeNotifier {
             _lastFixAt = null;
             speedKph = null;
             gpsStatus = 'GPS unavailable';
+            unawaited(_drivingLocationError());
             notifyListeners();
           },
         );
@@ -299,6 +607,7 @@ class MeterController extends ChangeNotifier {
         _serial(() async {
           if (!running || active == null) return;
           _advance(DateTime.now().toUtc());
+          _expireMapPosition();
           if (active!.boarded &&
               (_lastFixAt == null ||
                   DateTime.now().toUtc().difference(_lastFixAt!).inSeconds >
@@ -306,7 +615,6 @@ class MeterController extends ChangeNotifier {
             gpsStatus = 'Waiting for GPS';
             speedKph = null;
           }
-          await store.saveActive(active!);
           notifyListeners();
         }).catchError((Object error) {
           gpsStatus = 'Local storage unavailable';
@@ -323,7 +631,6 @@ class MeterController extends ChangeNotifier {
       _advance(DateTime.now().toUtc());
       _timer?.cancel();
       active!.boarded = true;
-      await store.saveActive(active!);
       _activate();
       _sound();
       notifyListeners();
@@ -343,10 +650,17 @@ class MeterController extends ChangeNotifier {
     final now = DateTime.now().toUtc();
     _advance(now);
     final time = position.timestamp.toUtc();
-    if (position.accuracy <= 0 ||
+    if (!isUsableMapFix(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracy: position.accuracy,
+          timestamp: time,
+          now: now,
+        ) ||
         position.accuracy > maximumGpsAccuracyMeters ||
         now.difference(time).inSeconds > 20 ||
         time.difference(now).inSeconds > 5) {
+      if (currentPosition == null) _updateMapPosition(position);
       gpsStatus = 'Low GPS accuracy';
       notifyListeners();
       return;
@@ -374,6 +688,7 @@ class MeterController extends ChangeNotifier {
         return;
       }
     }
+    _updateMapPosition(position);
     speedKph = position.speed >= 0 ? position.speed * 3.6 : inferredSpeed;
     _lastPosition = position;
     _lastFixAt = now;
@@ -385,6 +700,18 @@ class MeterController extends ChangeNotifier {
       anchorSeconds = 0;
     }
     _movementAnchor = anchor;
+    if (_lastPoint == null) {
+      final point = TripPoint(
+        position.latitude,
+        position.longitude,
+        position.accuracy,
+        time,
+        breakBefore: _breakNext,
+      );
+      active!.points.add(point);
+      _lastPoint = point;
+      _breakNext = false;
+    }
     final movementDistance = Geolocator.distanceBetween(
       anchor.latitude,
       anchor.longitude,
@@ -430,7 +757,6 @@ class MeterController extends ChangeNotifier {
       _lastPoint = point;
       _breakNext = false;
     }
-    await store.saveActive(active!, point: point);
     notifyListeners();
   }
 
@@ -452,7 +778,7 @@ class MeterController extends ChangeNotifier {
     running = false;
     await _stopSources();
     gpsStatus = 'Paused';
-    await store.saveActive(active!);
+    unawaited(requestMapLocation(requestPermission: false));
     _sound();
     notifyListeners();
   });
@@ -463,7 +789,6 @@ class MeterController extends ChangeNotifier {
       throw Exception('A trip can contain up to 50 extra charges.');
     }
     active!.extras.add({'label': label.trim(), 'amount': amount});
-    await store.saveActive(active!);
     notifyListeners();
   });
 
@@ -471,9 +796,23 @@ class MeterController extends ChangeNotifier {
     final trip = active;
     if (trip == null || index < 0 || index >= trip.extras.length) return;
     trip.extras.removeAt(index);
-    await store.saveActive(trip);
     notifyListeners();
   });
+
+  void _scheduleUploads() {
+    if (_retryUploads != null) return;
+    _retryUploads = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(syncPending(silent: true));
+    });
+  }
+
+  void _queueFinishedTrip(TripRecord trip) {
+    if (trip.fare.area == null && trip.status == TripStatus.cancelled) {
+      return;
+    }
+    pendingTrips.add(trip);
+    _scheduleUploads();
+  }
 
   Future<TripRecord> finish() => _serial(() async {
     final trip = active;
@@ -483,35 +822,88 @@ class MeterController extends ChangeNotifier {
     running = false;
     await _stopSources();
     trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
-    await store.finish(trip);
     active = null;
+    _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
-    trips = await store.trips();
+    unawaited(requestMapLocation(requestPermission: false));
     _sound();
     notifyListeners();
-    unawaited(syncPending(silent: true));
+    await syncPending(silent: true);
     return trip;
   });
 
   Future<void> cancel() => _serial(() async {
     final trip = active;
     if (trip == null) return;
+    final now = DateTime.now().toUtc();
+    _advance(now);
     running = false;
     await _stopSources();
-    await store.cancel(trip);
+    trip.status = TripStatus.cancelled;
+    trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
     active = null;
+    _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
+    unawaited(requestMapLocation(requestPermission: false));
     notifyListeners();
+    await syncPending(silent: true);
   });
 
   Future<void> loadPoints(TripRecord trip) async {
-    if (trip.points.isEmpty) trip.points.addAll(await store.points(trip.id));
+    if (trip.points.isNotEmpty) return;
+    if (!ownsTrip(trip)) {
+      throw Exception('This trip belongs to another driver.');
+    }
+    final credential = await fleet.token;
+    if (credential == null) throw Exception('Sign in to view the route.');
+    trip.points.addAll(
+      await fleet.tripPoints(
+        settings['api_url'] as String,
+        credential,
+        trip.id,
+      ),
+    );
+  }
+
+  Future<bool> refreshHistory() async {
+    if (refreshingHistory) return false;
+    final credential = await fleet.token;
+    final driverId = settings['paired_driver_id'];
+    if (credential == null || driverId == null) return false;
+    refreshingHistory = true;
+    notifyListeners();
+    try {
+      final address = fleet.normalizeBase(settings['api_url'] as String);
+      final records = <TripRecord>[];
+      var page = 1;
+      while (true) {
+        final response = await fleet.history(address, credential, page);
+        if (credential != await fleet.token) return false;
+        records.addAll(
+          (response['data'] as List).map(
+            (item) => TripRecord.fromFleet(
+              Map<String, dynamic>.from(item as Map),
+              intValue(driverId),
+              address,
+            ),
+          ),
+        );
+        if (response['next_page_url'] == null) break;
+        page++;
+      }
+      trips = records;
+      return true;
+    } catch (_) {
+      trips = [];
+      return false;
+    } finally {
+      refreshingHistory = false;
+      notifyListeners();
+    }
   }
 
   Future<void> deleteTrip(TripRecord trip) async {
-    await store.deleteTrip(trip.id);
-    trips = await store.trips();
-    notifyListeners();
+    throw Exception('Trip history is managed on the fleet server.');
   }
 
   Future<void> restore(Json backup) async {
@@ -520,7 +912,6 @@ class MeterController extends ChangeNotifier {
     }
     await store.restoreBackup(backup, settings);
     settings = {...defaults, ...?await store.read('settings')};
-    trips = await store.trips();
     notifyListeners();
   }
 
@@ -551,11 +942,11 @@ class MeterController extends ChangeNotifier {
     if (active != null && active!.fleetDriverId == null) {
       active!.fleetDriverId = driverId;
       active!.fleetAddress = base;
-      await store.saveActive(active!);
     }
     await fleet.saveToken(config['token'] as String);
     await updateSettings({'phone_login_session': true});
     sessionRejected = false;
+    unawaited(refreshTools());
     unawaited(syncPending(silent: true));
   }
 
@@ -582,14 +973,30 @@ class MeterController extends ChangeNotifier {
 
   Future<void> _applyFleetConfig(Json config, String base) async {
     final driver = Map<String, dynamic>.from(config['driver'] as Map);
-    final remoteFares = (config['fares'] as List)
+    var remoteFares = (config['fares'] as List)
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
     if (remoteFares.isEmpty) throw Exception('The fleet has no fare presets.');
-    final chosen = intValue(
+    final defaultId = intValue(
       config['default_fare_id'],
       intValue(remoteFares.first['id']),
     );
+    final legacy = config['_fare_model'] == 'blocks-v1';
+    if (legacy) {
+      remoteFares = remoteFares
+          .where((fare) => intValue(fare['id']) == defaultId)
+          .map((fare) => Map<String, dynamic>.from(fare)..remove('area'))
+          .toList();
+      if (remoteFares.isEmpty) {
+        throw Exception('The fleet default fare is unavailable.');
+      }
+    }
+    final previous = intValue(settings['selected_fare_id'], defaultId);
+    final chosen =
+        settings['paired_driver_id'] == driver['id'] &&
+            remoteFares.any((fare) => intValue(fare['id']) == previous)
+        ? previous
+        : defaultId;
     final selected = remoteFares.firstWhere(
       (fare) => intValue(fare['id']) == chosen,
       orElse: () => remoteFares.first,
@@ -608,6 +1015,8 @@ class MeterController extends ChangeNotifier {
       'hotline': config['hotline'],
       'extra_charges': config['extra_charges'] ?? [],
       'fare_authorization': config['fare_authorization'],
+      'fare_authorizations': config['fare_authorizations'],
+      'fare_model': config['_fare_model'],
       'fares': remoteFares,
       'selected_fare_id': chosen,
     });
@@ -616,6 +1025,9 @@ class MeterController extends ChangeNotifier {
   Future<void> unpair() async {
     await fleet.clearToken();
     sessionRejected = false;
+    driverTools = {};
+    trips = [];
+    await store.remove('driver_tools');
     await updateSettings({
       'paired_driver_id': null,
       'phone_login_session': false,
@@ -633,6 +1045,7 @@ class MeterController extends ChangeNotifier {
           : null;
       if (credential != null && credential.isNotEmpty) {
         await _applyFleetConfig(await fleet.config(base, credential), base);
+        await refreshTools();
         unawaited(syncPending(silent: true));
       } else {
         await updateSettings({'hotline': await fleet.contact(base)});
@@ -656,36 +1069,38 @@ class MeterController extends ChangeNotifier {
   }
 
   Future<void> syncPending({bool silent = false}) async {
-    if (syncing || preview) return;
+    if (syncing || pendingTrips.isEmpty) return;
     syncing = true;
     notifyListeners();
     try {
       final credential = await fleet.token;
       final driverId = settings['paired_driver_id'];
       if (credential == null || driverId == null) {
-        if (!silent) syncStatus = 'Pair a driver device first.';
+        if (!silent) syncStatus = 'Sign in to upload pending trips.';
         return;
       }
       final address = fleet.normalizeBase(settings['api_url'] as String);
       var count = 0;
-      for (final trip in await store.trips()) {
-        if (trip.synced ||
-            trip.fareAuthorization == null ||
+      for (final trip in List<TripRecord>.of(pendingTrips)) {
+        if (trip.fareAuthorization == null ||
             trip.fleetDriverId != intValue(driverId) ||
             trip.fleetAddress != address) {
           continue;
         }
-        await loadPoints(trip);
         await fleet.submit(address, credential, trip);
-        await store.markSynced(trip.id);
+        trip.synced = true;
+        pendingTrips.remove(trip);
         count++;
       }
-      trips = await store.trips();
-      if (!silent) syncStatus = '$count trips submitted.';
+      if (!silent) syncStatus = '$count trips uploaded.';
     } catch (error) {
-      if (!silent) syncStatus = error.toString();
+      syncStatus = 'Trip upload pending. Keep the app open until connected.';
     } finally {
       syncing = false;
+      if (pendingTrips.isEmpty) {
+        _retryUploads?.cancel();
+        _retryUploads = null;
+      }
       notifyListeners();
     }
   }
@@ -693,7 +1108,12 @@ class MeterController extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _retryUploads?.cancel();
+    _mapFreshnessTimer?.cancel();
     _location?.cancel();
+    _mapVisible = false;
+    _mapGeneration++;
+    _mapLocation?.cancel();
     super.dispose();
   }
 }

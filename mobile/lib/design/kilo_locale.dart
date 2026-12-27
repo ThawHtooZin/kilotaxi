@@ -1,0 +1,136 @@
+import 'package:flutter/widgets.dart';
+
+class KiloLocale extends InheritedWidget {
+  final String language;
+  const KiloLocale({super.key, required this.language, required super.child});
+
+  static String translate(BuildContext context, String text) {
+    final locale = context.dependOnInheritedWidgetOfExactType<KiloLocale>();
+    return locale?.language == 'my' ? (_my[text] ?? text) : text;
+  }
+
+  @override
+  bool updateShouldNotify(KiloLocale oldWidget) =>
+      language != oldWidget.language;
+
+  static const _my = {
+    'Choose your role': 'အသုံးပြုမည့်အမျိုးအစား ရွေးပါ',
+    'Select how you want to use Kilo Taxi.':
+        'Kilo Taxi အသုံးပြုမည့်ပုံစံကို ရွေးပါ။',
+    'Driver': 'ယာဉ်မောင်း',
+    'Customer': 'ခရီးသည်',
+    'Sign in to use the taxi meter': 'မီတာသုံးရန် ဝင်ရောက်ပါ',
+    'View the taxi hotline': 'တက္ကစီဖုန်းနံပါတ် ကြည့်ပါ',
+    'Driver sign in': 'ယာဉ်မောင်း ဝင်ရောက်ရန်',
+    'Use the phone number and password provided by your admin.':
+        'စီမံသူပေးထားသော ဖုန်းနံပါတ်နှင့် စကားဝှက်ကို သုံးပါ။',
+    'Phone number': 'ဖုန်းနံပါတ်',
+    'Password': 'စကားဝှက်',
+    'Enter password': 'စကားဝှက်ထည့်ပါ',
+    'Sign in': 'ဝင်ရောက်ရန်',
+    'Sign out': 'ထွက်ရန်',
+    'Ready': 'အဆင်သင့်',
+    'Paused': 'ခေတ္တရပ်ထားသည်',
+    'Waiting': 'စောင့်နေသည်',
+    'Driving': 'မောင်းနှင်နေသည်',
+    'TOTAL FARE': 'စုစုပေါင်း ယာဉ်စီးခ',
+    'TOTAL TIME': 'စုစုပေါင်းအချိန်',
+    'Distance': 'အကွာအဝေး',
+    'Speed': 'အမြန်နှုန်း',
+    'Fare details': 'ယာဉ်စီးခ အသေးစိတ်',
+    'Start waiting': 'စောင့်ချိန် စရန်',
+    'Resume trip': 'ခရီးပြန်စရန်',
+    'Get in': 'ခရီးသည်တက်ပြီ',
+    'Finish trip': 'ခရီးဆုံးရန်',
+    'Pause': 'ခေတ္တရပ်ရန်',
+    'Extras': 'အပိုကြေး',
+    'Cancel': 'ပယ်ဖျက်ရန်',
+    'Trip history': 'ခရီးမှတ်တမ်း',
+    'Trip details': 'ခရီးအသေးစိတ်',
+    'Trip saved': 'ခရီးသိမ်းပြီး',
+    'Trip cancelled': 'ခရီးပယ်ဖျက်ပြီး',
+    'All': 'အားလုံး',
+    'Completed': 'ပြီးဆုံး',
+    'Cancelled': 'ပယ်ဖျက်',
+    'Recorded route': 'မှတ်တမ်းတင်ထားသောလမ်းကြောင်း',
+    'Base fare': 'အခြေခံခ',
+    'Waiting charge': 'စောင့်ခ',
+    'Fare adjustment': 'ယာဉ်စီးခ ညှိနှိုင်းမှု',
+    'Extra charges': 'အပိုကြေးများ',
+    'Driver tools': 'ယာဉ်မောင်း လုပ်ဆောင်ချက်များ',
+    'Driver profile': 'ယာဉ်မောင်း အချက်အလက်',
+    'Vehicle': 'ယာဉ်',
+    'Earnings': 'ဝင်ငွေ',
+    'Fare settings': 'ယာဉ်စီးခ သတ်မှတ်ချက်',
+    'Select fare': 'ယာဉ်စီးခ ရွေးပါ',
+    'City': 'မြို့တွင်း',
+    'Outside city': 'မြို့ပြင်',
+    'Wallet history': 'ငွေစာရင်းမှတ်တမ်း',
+    'Announcements': 'ကြေညာချက်များ',
+    'Language': 'ဘာသာစကား',
+    'Receipt and printer': 'ပြေစာနှင့် ပရင်တာ',
+    'Location settings': 'တည်နေရာ ဆက်တင်',
+    'Refresh': 'ပြန်တင်ရန်',
+    'Back': 'နောက်သို့',
+    'Save': 'သိမ်းရန်',
+    'Today': 'ယနေ့',
+    'Week': 'တစ်ပတ်',
+    'Month': 'တစ်လ',
+    'Total income': 'စုစုပေါင်းဝင်ငွေ',
+    'Balance': 'လက်ကျန်ငွေ',
+    'No announcements yet.': 'ကြေညာချက် မရှိသေးပါ။',
+    'No trips yet.': 'ခရီးမှတ်တမ်း မရှိသေးပါ။',
+    'GPS live': 'GPS ချိတ်ဆက်ထားသည်',
+    'Finding location': 'တည်နေရာ ရှာနေသည်',
+    'Last known location': 'နောက်ဆုံးတည်နေရာ',
+    'Center on current location': 'လက်ရှိတည်နေရာ',
+    'Map tiles unavailable. Check connection and retry.':
+        'မြေပုံမရပါ။ အင်တာနက်စစ်ပြီး ပြန်ကြိုးစားပါ။',
+    'Retry': 'ပြန်ကြိုးစားရန်',
+    'Update required': 'အပ်ဒိတ်လိုအပ်သည်',
+    'Update app': 'အက်ပ်အပ်ဒိတ်လုပ်ရန်',
+    'Approximate location': 'ခန့်မှန်းတည်နေရာ',
+    'Location permission needed': 'တည်နေရာခွင့်ပြုချက် လိုအပ်သည်',
+    'Location access blocked': 'တည်နေရာ အသုံးပြုခွင့် ပိတ်ထားသည်',
+    'Location services off': 'တည်နေရာဝန်ဆောင်မှု ပိတ်ထားသည်',
+    'Location unavailable': 'တည်နေရာ မရနိုင်ပါ',
+    'Open location settings': 'တည်နေရာ ဆက်တင်ဖွင့်ရန်',
+    'Allow location': 'တည်နေရာ ခွင့်ပြုရန်',
+    'Retry location': 'တည်နေရာ ပြန်ရှာရန်',
+    'Search trips': 'ခရီးများ ရှာရန်',
+    'All dates': 'ရက်အားလုံး',
+    'No completed trips yet.': 'ပြီးဆုံးသောခရီး မရှိသေးပါ။',
+    'No cancelled trips yet.': 'ပယ်ဖျက်ထားသောခရီး မရှိသေးပါ။',
+    'Could not refresh. Showing saved trips.':
+        'ပြန်ယူမရပါ။ သိမ်းထားသောခရီးများကို ပြထားသည်။',
+    'Choose an amount set by your admin.':
+        'စီမံသူသတ်မှတ်ထားသော အပိုကြေးကို ရွေးပါ။',
+    'No extra charges have been configured.':
+        'အပိုကြေး သတ်မှတ်ထားခြင်း မရှိပါ။',
+    'Added to this trip': 'ဤခရီးတွင် ထည့်ထားသည်',
+    'Remove extra charge': 'အပိုကြေး ဖယ်ရန်',
+    'Finish trip?': 'ခရီးဆုံးမည်လား။',
+    'The fare and recorded route will be saved.':
+        'ယာဉ်စီးခနှင့် လမ်းကြောင်းကို သိမ်းမည်။',
+    'Cancel trip?': 'ခရီးပယ်ဖျက်မည်လား။',
+    'This trip will be marked as cancelled in your history.':
+        'ဤခရီးကို ပယ်ဖျက်ထားကြောင်း မှတ်တမ်းတင်မည်။',
+    'Cancel trip': 'ခရီးပယ်ဖျက်ရန်',
+    'Mark as read': 'ဖတ်ပြီးကြောင်း မှတ်ရန်',
+    'Printer': 'ပရင်တာ',
+    'Select printer': 'ပရင်တာ ရွေးရန်',
+    'Receipt settings': 'ပြေစာ ဆက်တင်',
+    'Receipt header': 'ပြေစာ ခေါင်းစီး',
+    'Receipt footer': 'ပြေစာ အောက်ခြေ',
+    'Vehicle model': 'ယာဉ်မော်ဒယ်',
+    'Registration': 'ယာဉ်နံပါတ်',
+    'Distance charge': 'အကွာအဝေးခ',
+    'Total revenue': 'စုစုပေါင်းဝင်ငွေ',
+    'Revenue chart': 'ဝင်ငွေဇယား',
+    'Duration': 'ကြာချိန်',
+    'Trips': 'ခရီးများ',
+    'Custom': 'စိတ်ကြိုက်',
+    'Share receipt': 'ပြေစာမျှဝေရန်',
+    'Print receipt': 'ပြေစာပုံနှိပ်ရန်',
+  };
+}

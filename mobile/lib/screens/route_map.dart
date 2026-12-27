@@ -121,8 +121,12 @@ class _RouteMapState extends State<RouteMap> {
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.kilo_taxi_mobile',
-                  errorTileCallback: (tile, error, stackTrace) {},
+                  tileProvider: NetworkTileProvider(
+                    headers: {
+                      'User-Agent':
+                          'KiloTaxi/1.0 (+https://kilotaxiapi.protechmm.com)',
+                    },
+                  ),
                 ),
                 PolylineLayer(
                   polylines: [

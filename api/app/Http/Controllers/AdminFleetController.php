@@ -21,7 +21,7 @@ class AdminFleetController extends Controller
         $period = in_array($period, [7, 30], true) ? $period : 7;
         $today = CarbonImmutable::now('Asia/Yangon')->startOfDay();
         $start = $today->subDays($period - 1);
-        $query = Trip::query()
+        $query = Trip::query()->where('status', 'completed')
             ->where('ended_at', '>=', $start->utc())
             ->where('ended_at', '<', $today->addDay()->utc());
         $totals = (clone $query)->selectRaw('COALESCE(SUM(total_mmk), 0) as revenue_mmk, COUNT(*) as trip_count, COUNT(DISTINCT driver_id) as active_drivers, COALESCE(SUM(distance_m), 0) as distance_m')->first();
@@ -153,9 +153,15 @@ class AdminFleetController extends Controller
         $data = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
+            'status' => ['nullable', Rule::in(['completed', 'cancelled'])],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
         $search = $data['search'] ?? '';
         $trips = Trip::query()->with('driver:id,name,registration')
+            ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($data['from'] ?? null, fn ($query, $date) => $query->where('ended_at', '>=', CarbonImmutable::parse($date, 'Asia/Yangon')->utc()))
+            ->when($data['to'] ?? null, fn ($query, $date) => $query->where('ended_at', '<', CarbonImmutable::parse($date, 'Asia/Yangon')->addDay()->utc()))
             ->when($search !== '', fn ($query) => $query->whereHas('driver', function ($query) use ($search) {
                 $query->where('name', 'like', "%$search%")->orWhere('registration', 'like', "%$search%");
             }))
@@ -234,6 +240,7 @@ class AdminFleetController extends Controller
             'label' => ['required', 'string', 'max:100'],
             'amount' => ['required', 'integer', 'min:1', 'max:10000000'],
             'enabled' => ['sometimes', 'boolean'],
+            'icon' => ['sometimes', Rule::in(['plus', 'passenger', 'luggage', 'airport', 'pet', 'highway', 'bridge', 'night', 'demand'])],
         ];
     }
 
@@ -241,6 +248,7 @@ class AdminFleetController extends Controller
     {
         return [
             'name' => ['required', 'string', 'max:100'],
+            'area' => ['sometimes', Rule::in(['city', 'outside'])],
             'base_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
             'included_meters' => ['required', 'integer', 'min:0', 'max:1000000'],
             'per_km' => ['required', 'integer', 'min:0', 'max:1000000'],

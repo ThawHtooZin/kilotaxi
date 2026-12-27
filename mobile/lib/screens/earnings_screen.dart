@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../data/models.dart';
 import '../meter/meter_controller.dart';
 import 'ui.dart';
 
@@ -15,6 +17,18 @@ class EarningsScreen extends StatefulWidget {
 class _EarningsScreenState extends State<EarningsScreen> {
   String period = 'Today';
   DateTimeRange? custom;
+  bool refreshFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(refresh());
+  }
+
+  Future<void> refresh() async {
+    final ok = await widget.controller.refreshHistory();
+    if (mounted) setState(() => refreshFailed = !ok);
+  }
 
   DateTime _day(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -52,7 +66,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
     }
     final trips = controller.trips.where((trip) {
       final date = trip.startedAt.toLocal();
-      return !date.isBefore(start) && date.isBefore(end);
+      return trip.status == TripStatus.completed &&
+          controller.ownsTrip(trip) &&
+          !date.isBefore(start) &&
+          date.isBefore(end);
     }).toList();
     final revenue = trips.fold<int>(0, (sum, trip) => sum + trip.total);
     final meters = trips.fold<double>(
@@ -88,6 +105,14 @@ class _EarningsScreenState extends State<EarningsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        TextButton.icon(
+          onPressed: controller.refreshingHistory ? null : refresh,
+          icon: const Icon(Icons.refresh),
+          label: Text(t('Refresh')),
+        ),
+        if (controller.refreshingHistory) const LinearProgressIndicator(),
+        if (refreshFailed)
+          Text(t('Could not load history. Check your connection and retry.')),
         Wrap(
           spacing: 8,
           children: [

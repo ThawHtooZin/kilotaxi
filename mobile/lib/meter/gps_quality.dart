@@ -2,6 +2,25 @@ import 'dart:math' as math;
 
 const maximumGpsAccuracyMeters = 30.0;
 
+bool isUsableMapFix({
+  required double latitude,
+  required double longitude,
+  required double accuracy,
+  required DateTime timestamp,
+  required DateTime now,
+}) {
+  final age = now.toUtc().difference(timestamp.toUtc());
+  return latitude.isFinite &&
+      latitude.abs() <= 90 &&
+      longitude.isFinite &&
+      longitude.abs() <= 180 &&
+      accuracy.isFinite &&
+      accuracy > 0 &&
+      accuracy <= 1000 &&
+      age <= const Duration(seconds: 30) &&
+      age >= const Duration(seconds: -5);
+}
+
 bool isMovingGpsFix({
   required double? speedKph,
   required double? inferredSpeedKph,

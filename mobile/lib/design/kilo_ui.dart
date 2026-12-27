@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'kilo_locale.dart';
 
 abstract final class KiloColors {
   static const background = Color(0xff101820);
@@ -35,7 +36,7 @@ class KText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text,
+    KiloLocale.translate(context, text),
     textAlign: align,
     style: TextStyle(
       inherit: false,
@@ -69,6 +70,8 @@ enum KSymbol {
   check,
   close,
   crosshair,
+  pause,
+  menu,
 }
 
 class KIcon extends StatelessWidget {
@@ -213,6 +216,10 @@ class _SymbolPainter extends CustomPainter {
       case KSymbol.plus:
         line(12, 4, 12, 20);
         line(4, 12, 20, 12);
+      case KSymbol.menu:
+        line(4, 7, 20, 7);
+        line(4, 12, 20, 12);
+        line(4, 17, 20, 17);
       case KSymbol.stop:
         box(5, 5, 14, 14, 2);
       case KSymbol.history:
@@ -252,6 +259,9 @@ class _SymbolPainter extends CustomPainter {
         line(12, 19, 12, 22);
         line(2, 12, 5, 12);
         line(19, 12, 22, 12);
+      case KSymbol.pause:
+        line(9, 5, 9, 19);
+        line(15, 5, 15, 19);
     }
     canvas.restore();
   }
@@ -394,7 +404,10 @@ class KPage extends StatelessWidget {
         : SystemUiOverlayStyle.light,
     child: ColoredBox(
       color: color,
-      child: SafeArea(child: child),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(child: child),
+      ),
     ),
   );
 }

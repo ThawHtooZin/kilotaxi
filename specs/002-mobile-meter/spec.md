@@ -30,12 +30,12 @@ Show phone and password fields, a password visibility control, and Sign in. Disp
 
 ### Meter
 
-Use a custom dark interface with an amber fare display, large numbers, clear status, and large actions. Show distance in km, waiting time in minutes and seconds, speed in km/h, GPS status, and the recorded route. The map displays the actual GPS trace when points are available. Before pickup, show a clearly labeled route placeholder.
+Use a custom dark interface with an amber fare display, large numbers, clear status, and large actions. Show distance in km, waiting time in minutes and seconds, speed in km/h, GPS status, and the recorded route. The large map centers on the driver's current location as soon as a fix is available, including before pickup. Show location permission and availability states, and allow the driver to recenter after moving the map.
 
 | State | Main action | Behavior |
 | --- | --- | --- |
 | Ready | Start waiting | Snapshot the current admin fare and start the waiting clock. |
-| Waiting | Get in | Request location permission and begin GPS distance recording when the passenger boards. |
+| Waiting | Get in | Ensure location permission and begin GPS distance recording when the passenger boards. |
 | Driving | Finish trip | Stop recording after confirmation, save the final fare and route, and show the summary. |
 | Recovered | Resume trip | Resume a locally recovered trip after an app restart. |
 
@@ -63,7 +63,7 @@ Each trip retains the fare snapshot used at its start. Admin changes apply to su
 
 ## 4. Location and synchronization
 
-- Record timestamped GPS points during driving. Connect successive valid points into a polyline in capture order. Do not calculate a suggested route.
+- Show the current location when the driver meter opens. Record timestamped GPS points during driving. Connect successive valid points into a polyline in capture order. Do not calculate a suggested route.
 - Ignore poor-accuracy readings, stationary drift and implausible jumps. Preserve a break when tracking resumes after an interruption.
 - Store the active trip, points and completed trips in local SQLite. GPS capture and fare calculation can continue without map tiles or an API connection.
 - Submit completed trips, fare snapshots, extras and recorded points to the API. Retry unsynced trips for the same signed-in driver. A client trip ID prevents duplicate submissions.
@@ -126,7 +126,7 @@ These iPhone simulator screens use illustrative data.
 | Sign-in | Submit | Authenticate with phone and password. Keep the form open on failure. |
 | Ready | Start waiting | Save a local trip with its fare configuration and start the clock. |
 | Waiting | Extras | Show the admin's enabled charges as large buttons with prices. |
-| Waiting | Get in | Request location permission if needed, then start recording the route and distance. |
+| Waiting | Get in | Ensure location permission, then start recording the route and distance. |
 | Driving | Finish trip | Ask for confirmation, stop location capture, save the result and open the summary. |
 | Summary | Done | Return to the ready meter. |
 | History | Select trip | Show the saved fare breakdown and recorded route. |

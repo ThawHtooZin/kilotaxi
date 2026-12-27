@@ -44,7 +44,7 @@ class FleetAuthController extends Controller
 
     public function driverLogin(Request $request, DriverFleetController $fleet): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'blocks-v1') {
+        if (! in_array($request->header('X-Fare-Model'), ['blocks-v1', 'areas-v1'], true)) {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
@@ -58,7 +58,7 @@ class FleetAuthController extends Controller
             return response()->json(['message' => 'Invalid phone number or password.'], 401);
         }
 
-        $config = $fleet->driverConfig($driver);
+        $config = $fleet->driverConfig($driver, $request->header('X-Fare-Model') === 'areas-v1');
 
         return response()->json([
             'token' => $driver->createToken('mobile driver', ['driver'])->plainTextToken,
