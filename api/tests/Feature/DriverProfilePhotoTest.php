@@ -13,6 +13,38 @@ class DriverProfilePhotoTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_admin_can_create_and_replace_a_driver_photo_in_the_same_request(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->admin()->create();
+        $headers = [
+            'Authorization' => 'Bearer '.$admin->createToken('admin', ['admin'])->plainTextToken,
+            'Accept' => 'application/json',
+        ];
+        $fields = [
+            'name' => 'Photo Driver', 'phone' => '09123456789',
+            'password' => 'driver-password',
+        ];
+        $this->post('/api/v1/admin/drivers', [
+            ...$fields, 'profile_photo' => UploadedFile::fake()->image('invalid.jpg')->size(6000),
+        ], $headers)->assertUnprocessable()->assertJsonValidationErrors('profile_photo');
+        $this->assertDatabaseCount('drivers', 0);
+
+        $id = $this->post('/api/v1/admin/drivers', [
+            ...$fields, 'profile_photo' => UploadedFile::fake()->image('driver.jpg'),
+        ], $headers)->assertCreated()->assertJsonPath('has_profile_photo', true)->json('id');
+        $oldPath = Driver::findOrFail($id)->profile_photo_path;
+        Storage::disk('local')->assertExists($oldPath);
+        $this->post('/api/v1/admin/drivers/'.$id, [
+            '_method' => 'PATCH', 'name' => 'Updated Driver',
+            'profile_photo' => UploadedFile::fake()->image('replacement.png'),
+        ], $headers)->assertOk()->assertJsonPath('name', 'Updated Driver');
+        $newPath = Driver::findOrFail($id)->profile_photo_path;
+        Storage::disk('local')->assertExists($newPath);
+        Storage::disk('local')->assertMissing($oldPath);
+        $this->get('/api/v1/admin/drivers/'.$id.'/photo', $headers)->assertOk();
+    }
+
     public function test_registration_requires_a_photo_and_keeps_it_private(): void
     {
         Storage::fake('local');

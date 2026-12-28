@@ -8,12 +8,43 @@ import { fetchDriverPhoto } from '../lib/api'
 
 const emptyDriver = { name: '', phone: '', password: '', vehicle_model: '', registration: '', enabled: true }
 
+async function prepareProfilePhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPG, PNG or WebP photo.')
+  }
+  if (file.size > 20 * 1024 * 1024) throw new Error('Choose a photo smaller than 20 MB.')
+  let image
+  try { image = await createImageBitmap(file) } catch {
+    throw new Error('This photo could not be opened. Try another image.')
+  }
+  try {
+    const canvas = document.createElement('canvas')
+    let scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+    for (let attempt = 0; attempt < 6; attempt++) {
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Could not prepare the photo.')
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+      if (!blob) throw new Error('Could not prepare the photo.')
+      if (blob.size <= 800 * 1024) return new File([blob], 'driver-photo.jpg', { type: 'image/jpeg' })
+      scale *= 0.75
+    }
+    throw new Error('Could not reduce the photo size. Choose a smaller image.')
+  } finally { image.close() }
+}
+
 function DriverPhoto({ driver, token, file, className = 'size-12', large = false }) {
   const [url, setUrl] = useState('')
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     const abort = new AbortController()
     let objectUrl
     setUrl('')
+    setFailed(false)
     async function load() {
       try {
         const blob = file || (driver?.has_profile_photo && token
@@ -21,13 +52,14 @@ function DriverPhoto({ driver, token, file, className = 'size-12', large = false
         if (!blob || abort.signal.aborted) return
         objectUrl = URL.createObjectURL(blob)
         setUrl(objectUrl)
-      } catch { /* Keep the initials placeholder if unavailable. */ }
+      } catch { if (!abort.signal.aborted) setFailed(true) }
     }
     void load()
     return () => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [driver?.id, driver?.has_profile_photo, token, file])
   return url
-    ? <img src={url} alt="Driver profile" className={className + ' shrink-0 rounded-xl ' + (large ? 'bg-paper object-contain' : 'object-cover')} />
+    ? <img src={url} alt="Driver profile" onError={() => { setUrl(''); setFailed(true) }} className={className + ' shrink-0 rounded-xl ' + (large ? 'bg-paper object-contain' : 'object-cover')} />
+    : failed && large ? <span className={className + ' grid place-items-center rounded-xl bg-pale text-sm text-red-700'}>Photo could not be loaded.</span>
     : <span className={className + ' grid shrink-0 place-items-center rounded-xl bg-pale text-xs font-bold text-forest-dark'}>{initials(driver?.name || 'Driver')}</span>
 }
 
@@ -81,8 +113,22 @@ function DriverForm({ driver, token, onClose, onSave }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [photo, setPhoto] = useState(null)
+  const [preparingPhoto, setPreparingPhoto] = useState(false)
+  async function selectPhoto(event) {
+    const input = event.target
+    const file = input.files?.[0]
+    setPhoto(null)
+    setError('')
+    if (!file) return
+    setPreparingPhoto(true)
+    try { setPhoto(await prepareProfilePhoto(file)) } catch (failure) {
+      setError(failure.message)
+      input.value = ''
+    } finally { setPreparingPhoto(false) }
+  }
   async function submit(event) {
     event.preventDefault()
+    if (busy || preparingPhoto) return
     setBusy(true)
     setError('')
     try { await onSave(form, photo) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
@@ -96,7 +142,10 @@ function DriverForm({ driver, token, onClose, onSave }) {
         <DriverPhoto driver={driver} token={token} file={photo} className="size-16" />
         <label className="field-label">Profile photo
           <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block text-sm"
-            onChange={(event) => setPhoto(event.target.files?.[0] || null)} />
+            disabled={busy || preparingPhoto} onChange={selectPhoto} />
+          <span className="mt-1 block text-xs font-normal text-muted">
+            {preparingPhoto ? 'Preparing photo…' : photo ? 'Preview ready. Save driver to upload.' : 'JPG, PNG or WebP'}
+          </span>
         </label>
       </div>
       {[['name', 'Driver name'], ['phone', 'Phone number'], ['vehicle_model', 'Vehicle model'], ['registration', 'Registration']].map(([key, label]) =>
@@ -108,7 +157,7 @@ function DriverForm({ driver, token, onClose, onSave }) {
           onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
       {driver && <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} className="accent-forest" /> Enabled</label>}
       <Notice error={error} />
-      <div className="mt-2 flex justify-end gap-2"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save driver'}</button></div>
+      <div className="mt-2 flex justify-end gap-2"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button-primary" disabled={busy || preparingPhoto}>{busy ? 'Saving…' : preparingPhoto ? 'Preparing photo…' : 'Save driver'}</button></div>
     </form>
   </Modal>
 }
@@ -129,14 +178,20 @@ export default function Drivers() {
     const creating = editing === 'new'
     const body = Object.fromEntries(['name', 'phone', 'vehicle_model', 'registration', 'enabled'].map((key) => [key, form[key]]))
     if (form.password) body.password = form.password
-    const result = await mutate(creating ? '/admin/drivers' : '/admin/drivers/' + editing.id, creating ? 'POST' : 'PATCH', body)
-    if (!result) return
+    let payload = body
+    let method = creating ? 'POST' : 'PATCH'
     if (photo) {
-      if (creating) setEditing(result)
-      const upload = new FormData()
-      upload.append('profile_photo', photo)
-      await mutate('/admin/drivers/' + result.id + '/photo', 'POST', upload)
+      payload = new FormData()
+      for (const [key, value] of Object.entries(body)) {
+        if (value != null) payload.append(key, typeof value === 'boolean' ? (value ? '1' : '0') : String(value))
+      }
+      if (!creating) {
+        payload.append('_method', 'PATCH')
+        method = 'POST'
+      }
+      payload.append('profile_photo', photo)
     }
+    await mutate(creating ? '/admin/drivers' : '/admin/drivers/' + editing.id, method, payload)
     setEditing(null)
   }
   async function remove(driver) {

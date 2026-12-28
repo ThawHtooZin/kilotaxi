@@ -30,11 +30,12 @@ export async function request(path, { method = 'GET', body, token, signal } = {}
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
+    if (response.status === 413) throw new Error('The server rejected the upload because it is too large. Check the server upload limit.')
     if ((response.status === 401 || response.status === 403) && token) {
       window.dispatchEvent(new CustomEvent('fleet-session-expired', { detail: token }))
     }
     const detail = data?.errors && Object.values(data.errors).flat().join(' ')
-    throw new Error(detail || data?.message || 'Request failed. Check the API connection.')
+    throw new Error(detail || data?.message || `Request failed (HTTP ${response.status}). Check the API connection and server logs.`)
   }
   if (!data || typeof data !== 'object') throw new Error('Unexpected response from the fleet API.')
   return data

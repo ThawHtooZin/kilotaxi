@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Driver;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,11 +16,18 @@ class DriverPhotoController extends Controller
         return ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'];
     }
 
+    public static function store(UploadedFile $photo): string
+    {
+        $path = $photo->store('driver-photos', 'local');
+        abort_unless($path, 500, 'Could not save the profile photo. Check server storage permissions.');
+
+        return $path;
+    }
+
     public function update(Request $request, Driver $driver): JsonResponse
     {
         $request->validate(['profile_photo' => self::rules()]);
-        $path = $request->file('profile_photo')->store('driver-photos', 'local');
-        abort_unless($path, 500, 'Could not save the profile photo.');
+        $path = self::store($request->file('profile_photo'));
         $old = $driver->profile_photo_path;
         try {
             $driver->update(['profile_photo_path' => $path]);

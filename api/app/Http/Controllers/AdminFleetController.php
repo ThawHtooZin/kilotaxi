@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class AdminFleetController extends Controller
@@ -63,14 +64,29 @@ class AdminFleetController extends Controller
 
     public function createDriver(Request $request): JsonResponse
     {
-        $data = $request->validate($this->driverRules());
+        $data = $request->validate([...$this->driverRules(), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]]);
+        unset($data['profile_photo']);
         $data['name'] = trim($data['name'] ?? '') ?: $data['phone'];
         $data['login_phone'] = Driver::normalizePhone($data['phone']);
         $this->validateLoginPhone($data['login_phone']);
         $data['password'] = Hash::make($data['password']);
         $data['enabled'] = true;
 
-        return response()->json(Driver::create($data)->fresh(), 201);
+        $path = $request->hasFile('profile_photo')
+            ? DriverPhotoController::store($request->file('profile_photo')) : null;
+        try {
+            if ($path) {
+                $data['profile_photo_path'] = $path;
+            }
+            $driver = Driver::create($data);
+        } catch (\Throwable $error) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $error;
+        }
+
+        return response()->json($driver->fresh(), 201);
     }
 
     public function driver(Driver $driver): JsonResponse
@@ -80,7 +96,8 @@ class AdminFleetController extends Controller
 
     public function updateDriver(Request $request, Driver $driver): JsonResponse
     {
-        $data = $request->validate($this->driverRules($driver, true));
+        $data = $request->validate([...$this->driverRules($driver, true), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]]);
+        unset($data['profile_photo']);
         if ($data['enabled'] ?? false) {
             $data['registration_rejected_at'] = null;
             $data['registration_rejection_reason'] = null;
@@ -101,14 +118,30 @@ class AdminFleetController extends Controller
             unset($data['password']);
         }
 
-        DB::transaction(function () use ($driver, $data) {
-            $revoke = array_key_exists('password', $data)
-                || (isset($data['login_phone']) && $data['login_phone'] !== $driver->login_phone);
-            $driver->update($data);
-            if (! $driver->enabled || $revoke) {
-                $driver->tokens()->delete();
+        $oldPath = $driver->profile_photo_path;
+        $path = $request->hasFile('profile_photo')
+            ? DriverPhotoController::store($request->file('profile_photo')) : null;
+        if ($path) {
+            $data['profile_photo_path'] = $path;
+        }
+        try {
+            DB::transaction(function () use ($driver, $data) {
+                $revoke = array_key_exists('password', $data)
+                    || (isset($data['login_phone']) && $data['login_phone'] !== $driver->login_phone);
+                $driver->update($data);
+                if (! $driver->enabled || $revoke) {
+                    $driver->tokens()->delete();
+                }
+            });
+        } catch (\Throwable $error) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
             }
-        });
+            throw $error;
+        }
+        if ($path && $oldPath) {
+            Storage::disk('local')->delete($oldPath);
+        }
 
         return response()->json($driver->fresh());
     }
