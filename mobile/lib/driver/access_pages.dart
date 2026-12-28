@@ -1,6 +1,9 @@
+import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../design/kilo_ui.dart';
+import '../design/language_button.dart';
 import '../design/navigation.dart';
 import '../meter/meter_controller.dart';
 import 'meter_page.dart';
@@ -31,171 +34,188 @@ class _RolePageState extends State<RolePage> {
 
   @override
   Widget build(BuildContext context) => KPage(
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1100),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(32),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: LanguageButton(controller: widget.controller),
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 720) {
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(32),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const KBrand(),
-                          const SizedBox(height: 24),
-                          Container(
-                            height: 220,
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: KiloColors.surface,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: KiloColors.line),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const KBrand(),
+                                const SizedBox(height: 24),
+                                Container(
+                                  height: 220,
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    color: KiloColors.surface,
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(color: KiloColors.line),
+                                  ),
+                                  child: const KRouteArtwork(),
+                                ),
+                              ],
                             ),
-                            child: const KRouteArtwork(),
+                          ),
+                          const SizedBox(width: 32),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const KText(
+                                  'Choose your role',
+                                  size: 34,
+                                  weight: FontWeight.w800,
+                                ),
+                                const SizedBox(height: 8),
+                                const KText(
+                                  'Select how you want to use Kilo Taxi.',
+                                  color: KiloColors.muted,
+                                  size: 16,
+                                ),
+                                const SizedBox(height: 24),
+                                _RoleCard(
+                                  icon: KSymbol.driver,
+                                  title: 'Driver',
+                                  subtitle: 'Sign in to use the taxi meter',
+                                  onTap: checking ? null : driver,
+                                  highlighted: true,
+                                ),
+                                const SizedBox(height: 12),
+                                _RoleCard(
+                                  icon: KSymbol.phone,
+                                  title: 'Customer',
+                                  subtitle: 'View the taxi hotline',
+                                  onTap: () => Navigator.of(context).push(
+                                    kiloRoute(
+                                      CustomerPage(
+                                        controller: widget.controller,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 32),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const KText(
-                            'Choose your role',
-                            size: 34,
-                            weight: FontWeight.w800,
-                          ),
-                          const SizedBox(height: 8),
-                          const KText(
-                            'Select how you want to use Kilo Taxi.',
-                            color: KiloColors.muted,
-                            size: 16,
-                          ),
-                          const SizedBox(height: 24),
-                          _RoleCard(
-                            icon: KSymbol.driver,
-                            title: 'Driver',
-                            subtitle: 'Sign in to use the taxi meter',
-                            onTap: checking ? null : driver,
-                            highlighted: true,
-                          ),
-                          const SizedBox(height: 12),
-                          _RoleCard(
-                            icon: KSymbol.phone,
-                            title: 'Customer',
-                            subtitle: 'View the taxi hotline',
-                            onTap: () => Navigator.of(context).push(
-                              kiloRoute(
-                                CustomerPage(controller: widget.controller),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const KBrand(),
-                  const SizedBox(height: 30),
-                  Container(
-                    height: 142,
-                    width: double.infinity,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: KiloColors.surface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: KiloColors.line),
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
+                  ),
+                );
+              }
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const KRouteArtwork(),
-                        const Positioned(
-                          left: 16,
-                          top: 14,
-                          child: KText(
-                            'TAXI METER',
-                            size: 11,
-                            color: KiloColors.muted,
-                            weight: FontWeight.w700,
-                            spacing: 1.8,
+                        const KBrand(),
+                        const SizedBox(height: 30),
+                        Container(
+                          height: 142,
+                          width: double.infinity,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: KiloColors.surface,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: KiloColors.line),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const KRouteArtwork(),
+                              const Positioned(
+                                left: 16,
+                                top: 14,
+                                child: KText(
+                                  'TAXI METER',
+                                  size: 11,
+                                  color: KiloColors.muted,
+                                  weight: FontWeight.w700,
+                                  spacing: 1.8,
+                                ),
+                              ),
+                              Positioned(
+                                right: 18,
+                                bottom: 14,
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: KiloColors.amber,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const KIcon(
+                                    KSymbol.taxi,
+                                    size: 28,
+                                    color: KiloColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Positioned(
-                          right: 18,
-                          bottom: 14,
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: KiloColors.amber,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const KIcon(
-                              KSymbol.taxi,
-                              size: 28,
-                              color: KiloColors.ink,
+                        const SizedBox(height: 30),
+                        const KText(
+                          'Choose your role',
+                          size: 34,
+                          weight: FontWeight.w800,
+                          spacing: -.9,
+                        ),
+                        const SizedBox(height: 8),
+                        const KText(
+                          'Select how you want to use Kilo Taxi.',
+                          color: KiloColors.muted,
+                          size: 16,
+                        ),
+                        const SizedBox(height: 23),
+                        _RoleCard(
+                          icon: KSymbol.driver,
+                          title: 'Driver',
+                          subtitle: 'Sign in to use the taxi meter',
+                          onTap: checking ? null : driver,
+                          highlighted: true,
+                        ),
+                        const SizedBox(height: 12),
+                        _RoleCard(
+                          icon: KSymbol.phone,
+                          title: 'Customer',
+                          subtitle: 'View the taxi hotline',
+                          onTap: () => Navigator.of(context).push(
+                            kiloRoute(
+                              CustomerPage(controller: widget.controller),
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 30),
-                  const KText(
-                    'Choose your role',
-                    size: 34,
-                    weight: FontWeight.w800,
-                    spacing: -.9,
-                  ),
-                  const SizedBox(height: 8),
-                  const KText(
-                    'Select how you want to use Kilo Taxi.',
-                    color: KiloColors.muted,
-                    size: 16,
-                  ),
-                  const SizedBox(height: 23),
-                  _RoleCard(
-                    icon: KSymbol.driver,
-                    title: 'Driver',
-                    subtitle: 'Sign in to use the taxi meter',
-                    onTap: checking ? null : driver,
-                    highlighted: true,
-                  ),
-                  const SizedBox(height: 12),
-                  _RoleCard(
-                    icon: KSymbol.phone,
-                    title: 'Customer',
-                    subtitle: 'View the taxi hotline',
-                    onTap: () => Navigator.of(context).push(
-                      kiloRoute(CustomerPage(controller: widget.controller)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     ),
   );
 }
@@ -317,6 +337,11 @@ class CustomerPage extends StatelessWidget {
                 ),
               ),
             ),
+            Positioned(
+              right: 16,
+              top: 12,
+              child: LanguageButton(controller: controller),
+            ),
           ],
         );
       },
@@ -385,10 +410,16 @@ class _LoginPageState extends State<LoginPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              KRoundButton(
-                KSymbol.back,
-                'Back',
-                onTap: () => Navigator.of(context).pop(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  KRoundButton(
+                    KSymbol.back,
+                    'Back',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  LanguageButton(controller: widget.controller),
+                ],
               ),
               const SizedBox(height: 32),
               const KBrand(compact: true),
@@ -486,9 +517,36 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
   final plate = TextEditingController();
   final password = TextEditingController();
   final confirmation = TextEditingController();
+  Uint8List? photo;
+  String photoName = '';
   bool busy = false;
   bool visible = false;
   String error = '';
+
+  Future<void> choosePhoto() async {
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 5 * 1024 * 1024) {
+        setState(() => error = 'Profile photo must be under 5 MB.');
+        return;
+      }
+      setState(() {
+        photo = bytes;
+        photoName = image.name;
+        error = '';
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'Could not open the photo library.');
+    }
+  }
 
   @override
   void dispose() {
@@ -500,6 +558,10 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
 
   Future<void> submit() async {
     if (busy) return;
+    if (photo == null) {
+      setState(() => error = 'Add a profile photo to continue.');
+      return;
+    }
     if (name.text.trim().isEmpty ||
         phone.text.trim().isEmpty ||
         password.text.length < 8 ||
@@ -522,6 +584,8 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
         phone: phone.text.trim(),
         password: password.text,
         confirmation: confirmation.text,
+        photo: photo!,
+        photoName: photoName,
         vehicleModel: vehicle.text.trim().isEmpty ? null : vehicle.text.trim(),
         registration: plate.text.trim().isEmpty ? null : plate.text.trim(),
       );
@@ -548,10 +612,16 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              KRoundButton(
-                KSymbol.back,
-                'Back',
-                onTap: () => Navigator.of(context).pop(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  KRoundButton(
+                    KSymbol.back,
+                    'Back',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  LanguageButton(controller: widget.controller),
+                ],
               ),
               const SizedBox(height: 24),
               const KBrand(compact: true),
@@ -568,6 +638,50 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
                 size: 15,
               ),
               const SizedBox(height: 22),
+              const KText('Profile photo (required)', weight: FontWeight.w700),
+              const SizedBox(height: 8),
+              KTap(
+                onTap: busy ? null : choosePhoto,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: KiloColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: KiloColors.line),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipOval(
+                        child: SizedBox.square(
+                          dimension: 64,
+                          child: photo == null
+                              ? const ColoredBox(
+                                  color: KiloColors.raised,
+                                  child: Center(
+                                    child: KIcon(
+                                      KSymbol.driver,
+                                      color: KiloColors.amber,
+                                    ),
+                                  ),
+                                )
+                              : Image.memory(photo!, fit: BoxFit.cover),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: KText(
+                          photo == null
+                              ? 'Choose profile photo'
+                              : 'Change profile photo',
+                          color: KiloColors.amber,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               KField(
                 label: 'Full name',
                 hint: 'Your name',

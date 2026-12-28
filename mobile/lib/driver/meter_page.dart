@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
+import '../design/language_button.dart';
 import '../design/driver_map.dart';
 import '../design/navigation.dart';
-import '../design/trace_map.dart';
+import '../design/voucher_card.dart';
 import '../design/extra_icon.dart';
 import '../meter/meter_controller.dart';
 import '../services/receipt_image.dart';
@@ -489,6 +490,8 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
             child: Row(
               children: [
                 const Expanded(child: KBrand(compact: true)),
+                LanguageButton(controller: c),
+                const SizedBox(width: 8),
                 KRoundButton(
                   KSymbol.history,
                   'Trip history',
@@ -1014,13 +1017,16 @@ class _HistoryPageState extends State<HistoryPage> {
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: KRoundButton(
-                    KSymbol.back,
-                    'Back',
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    KRoundButton(
+                      KSymbol.back,
+                      'Back',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    LanguageButton(controller: controller),
+                  ],
                 ),
                 const SizedBox(height: 24),
                 Row(
@@ -1230,17 +1236,6 @@ class TripSummaryPage extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final b = trip.breakdown;
-    final rows = <String, int>{
-      'Base fare': b['base_mmk'] as int,
-      'Distance': b['distance_mmk'] as int,
-      'Waiting': b['waiting_mmk'] as int,
-      'Extras': b['extras_mmk'] as int,
-      if (intValue(b['time_mmk']) > 0) 'Time charges': intValue(b['time_mmk']),
-      if ((b['adjustment_mmk'] as int) > 0)
-        (trip.fare.usesWaitingBlocks ? 'Rounding' : 'Rounding or minimum fare'):
-            b['adjustment_mmk'] as int,
-    };
     return KPage(
       child: Center(
         child: ConstrainedBox(
@@ -1250,10 +1245,16 @@ class TripSummaryPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                KRoundButton(
-                  KSymbol.back,
-                  'Back',
-                  onTap: () => Navigator.of(context).pop(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    KRoundButton(
+                      KSymbol.back,
+                      'Back',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    LanguageButton(controller: controller),
+                  ],
                 ),
                 const SizedBox(height: 22),
                 KText(
@@ -1267,78 +1268,13 @@ class TripSummaryPage extends StatelessWidget {
                   size: 32,
                   weight: FontWeight.w800,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 if (completed && !trip.synced)
                   const KText(
                     'Keep the app open until the trip is uploaded.',
                     color: KiloColors.amber,
                   ),
-                KText(
-                  DateFormat(
-                    'dd MMM yyyy · HH:mm',
-                  ).format(trip.startedAt.toLocal()),
-                  color: KiloColors.muted,
-                ),
-                const SizedBox(height: 16),
-                if (trip.status != TripStatus.cancelled)
-                  KText(
-                    '${money(trip.total)} MMK',
-                    size: 34,
-                    color: KiloColors.amber,
-                    weight: FontWeight.w800,
-                    numeric: true,
-                  ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(17),
-                  decoration: BoxDecoration(
-                    color: KiloColors.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: KiloColors.line),
-                  ),
-                  child: Column(
-                    children: [
-                      if (trip.status == TripStatus.cancelled)
-                        KText(
-                          'Duration: ${durationText(trip.activeMs)}',
-                          color: KiloColors.muted,
-                        ),
-                      if (trip.status != TripStatus.cancelled)
-                        for (final row in rows.entries)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: KText(
-                                    row.key,
-                                    color: KiloColors.muted,
-                                  ),
-                                ),
-                                KText(
-                                  '${money(row.value)} MMK',
-                                  weight: FontWeight.w700,
-                                  numeric: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                const KText(
-                  'Recorded route',
-                  size: 18,
-                  weight: FontWeight.w700,
-                ),
-                const SizedBox(height: 9),
-                KTraceMap(
-                  points: trip.points,
-                  tileTemplate: controller.tileTemplate,
-                  attribution: controller.tileAttribution,
-                  attributionUrl: controller.tileAttributionUrl,
-                ),
+                VoucherCard(trip: trip, controller: controller),
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -1354,6 +1290,7 @@ class TripSummaryPage extends StatelessWidget {
                                 context,
                                 trip,
                                 controller.settings,
+                                driverPhoto: controller.driverPhoto,
                               );
                             } catch (_) {
                               if (context.mounted) {

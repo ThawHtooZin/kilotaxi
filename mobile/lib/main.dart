@@ -20,7 +20,7 @@ class KiloTaxiApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) => KiloLocale(
-      language: controller.settings['language'] as String? ?? 'en',
+      language: controller.settings['language'] as String? ?? 'my',
       child: MaterialApp(
         title: 'Kilo Taxi',
         debugShowCheckedModeBanner: false,

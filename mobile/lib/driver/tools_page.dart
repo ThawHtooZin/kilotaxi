@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
+import '../design/language_button.dart';
 import '../design/navigation.dart';
 import '../meter/meter_controller.dart';
 import '../screens/settings_forms.dart';
@@ -46,7 +47,6 @@ class DriverToolsPage extends StatelessWidget {
             'Fare settings',
             'Wallet history',
             'Announcements',
-            'Language',
             'Receipt and printer',
             'Location settings',
           ])
@@ -62,10 +62,16 @@ class DriverToolsPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [
-                KRoundButton(
-                  KSymbol.back,
-                  'Back',
-                  onTap: () => Navigator.of(context).pop(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    KRoundButton(
+                      KSymbol.back,
+                      'Back',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    LanguageButton(controller: controller),
+                  ],
                 ),
                 const SizedBox(height: 22),
                 const KText('Driver tools', size: 32, weight: FontWeight.w800),
@@ -144,7 +150,10 @@ class DriverEarningsPage extends StatelessWidget {
                 onTap: () => Navigator.of(context).pop(),
               ),
               const SizedBox(width: 14),
-              const KText('Earnings', size: 26, weight: FontWeight.w800),
+              const Expanded(
+                child: KText('Earnings', size: 26, weight: FontWeight.w800),
+              ),
+              LanguageButton(controller: controller),
             ],
           ),
         ),
@@ -355,10 +364,16 @@ class DriverToolSection extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [
-                KRoundButton(
-                  KSymbol.back,
-                  'Back',
-                  onTap: () => Navigator.of(context).pop(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    KRoundButton(
+                      KSymbol.back,
+                      'Back',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    LanguageButton(controller: controller),
+                  ],
                 ),
                 const SizedBox(height: 22),
                 KText(section, size: 30, weight: FontWeight.w800),
@@ -399,10 +414,16 @@ class FarePickerPage extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(22),
             children: [
-              KRoundButton(
-                KSymbol.back,
-                'Back',
-                onTap: () => Navigator.of(context).pop(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  KRoundButton(
+                    KSymbol.back,
+                    'Back',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  LanguageButton(controller: controller),
+                ],
               ),
               const SizedBox(height: 22),
               const KText('Select fare', size: 32, weight: FontWeight.w800),

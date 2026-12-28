@@ -357,6 +357,26 @@ class KRoundButton extends StatelessWidget {
   );
 }
 
+void paintKiloLogo(Canvas canvas, Rect bounds) {
+  canvas.save();
+  canvas.translate(bounds.left, bounds.top);
+  final size = bounds.size;
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.width * .31),
+    ),
+    Paint()..color = KiloColors.amber,
+  );
+  final iconSize = size.width * .625;
+  canvas.translate((size.width - iconSize) / 2, (size.height - iconSize) / 2);
+  _SymbolPainter(
+    KSymbol.taxi,
+    KiloColors.ink,
+  ).paint(canvas, Size.square(iconSize));
+  canvas.restore();
+}
+
 class KBrand extends StatelessWidget {
   final bool compact;
   const KBrand({super.key, this.compact = false});
@@ -364,26 +384,26 @@ class KBrand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: compact ? 38 : 48,
-        height: compact ? 38 : 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: KiloColors.amber,
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: KIcon(
-          KSymbol.taxi,
-          color: KiloColors.ink,
-          size: compact ? 23 : 30,
+      ClipOval(
+        child: Image.asset(
+          'assets/branding/brother_kilo.jpg',
+          width: compact ? 46 : 56,
+          height: compact ? 46 : 56,
+          fit: BoxFit.cover,
         ),
       ),
       const SizedBox(width: 11),
-      KText(
-        'KILO TAXI',
-        size: compact ? 18 : 22,
-        weight: FontWeight.w800,
-        spacing: 1.1,
+      const Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: KText(
+            '528 BROTHER KILO',
+            size: 18,
+            weight: FontWeight.w800,
+            spacing: .8,
+          ),
+        ),
       ),
     ],
   );

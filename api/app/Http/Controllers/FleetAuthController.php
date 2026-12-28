@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class FleetAuthController extends Controller
@@ -19,22 +20,31 @@ class FleetAuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
             'vehicle_model' => ['nullable', 'string', 'max:255'],
             'registration' => ['nullable', 'string', 'max:40', Rule::unique('drivers')],
+            'profile_photo' => DriverPhotoController::rules(),
         ]);
         $phone = Driver::normalizePhone($data['phone']);
         validator(['phone' => $phone], [
             'phone' => ['required', 'digits_between:7,15', Rule::unique('drivers', 'login_phone')],
         ])->validate();
 
-        Driver::create([
-            'name' => trim($data['name']),
-            'phone' => $data['phone'],
-            'login_phone' => $phone,
-            'password' => Hash::make($data['password']),
-            'vehicle_model' => $data['vehicle_model'] ?? null,
-            'registration' => $data['registration'] ?? null,
-            'enabled' => false,
-            'registration_pending' => true,
-        ]);
+        $path = $request->file('profile_photo')->store('driver-photos', 'local');
+        abort_unless($path, 500, 'Could not save the profile photo.');
+        try {
+            Driver::create([
+                'name' => trim($data['name']),
+                'phone' => $data['phone'],
+                'login_phone' => $phone,
+                'password' => Hash::make($data['password']),
+                'vehicle_model' => $data['vehicle_model'] ?? null,
+                'registration' => $data['registration'] ?? null,
+                'enabled' => false,
+                'registration_pending' => true,
+                'profile_photo_path' => $path,
+            ]);
+        } catch (\Throwable $error) {
+            Storage::disk('local')->delete($path);
+            throw $error;
+        }
 
         return response()->json(['message' => 'Registration submitted. Your admin must approve your account before you can sign in.'], 201);
     }

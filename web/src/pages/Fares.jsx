@@ -49,6 +49,32 @@ function FareForm({ fare, onClose, onSave }) {
   </Modal>
 }
 
+function DeleteFareForm({ fare, fares, isDefault, onClose, onDelete }) {
+  const alternatives = fares.filter((item) => item.id !== fare.id)
+  const [replacement, setReplacement] = useState(alternatives[0]?.id || '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event) {
+    event.preventDefault()
+    setBusy(true)
+    try { await onDelete(isDefault ? { default_fare_id: Number(replacement) } : undefined) }
+    catch (failure) { setError(failure.message) } finally { setBusy(false) }
+  }
+  return <Modal title="Delete fare preset" subtitle={'Delete ' + fare.name + '?'} onClose={onClose}>
+    <form className="grid gap-4" onSubmit={submit}>
+      <p className="text-sm text-muted">Past trip records will retain their saved fare details.</p>
+      {isDefault && <label className="field-label">New default fare
+        <select className="field" required value={replacement} onChange={(e) => setReplacement(e.target.value)}>
+          {alternatives.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>}
+      <Notice error={error} />
+      <div className="flex justify-end gap-2"><button className="button" type="button" onClick={onClose}>Cancel</button>
+        <button className="button-primary" disabled={busy || (isDefault && !replacement)}>{busy ? 'Deleting…' : 'Delete fare'}</button></div>
+    </form>
+  </Modal>
+}
+
 function ExtraChargeForm({ charge, onClose, onSave }) {
   const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true, icon: 'plus' })
   const [error, setError] = useState('')
@@ -128,6 +154,7 @@ export default function Fares() {
   const { data, error } = useFleetResource('/admin/fares')
   const settings = useFleetResource('/admin/settings')
   const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
   const [actionError, setActionError] = useState('')
   function edit(fare) {
     if (!session) return
@@ -160,10 +187,18 @@ export default function Fares() {
         ['Rounding', fare.rounding + ' MMK'],
       ].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-rule/70 pb-2"><dt className="text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
       <div className="mt-5 flex flex-wrap gap-2"><button className="button" onClick={() => edit(fare)}><Pencil size={15} /> Edit</button>
+        <button className="button" disabled={!data || data.length <= 1 || !settings.data}
+          title={data?.length <= 1 ? 'Keep at least one fare preset' : 'Delete fare preset'}
+          onClick={() => setDeleting(fare)}><Trash2 size={15} /> Delete</button>
         {settings.data?.default_fare_id !== fare.id && <button className="button" onClick={() => setDefault(fare.id)}>Set default</button>}</div>
     </article>)}</div>
     <FareTimeRules />
     <ExtraCharges />
     {editing && <FareForm fare={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSave={save} />}
+    {deleting && <DeleteFareForm fare={deleting} fares={data || []} isDefault={settings.data?.default_fare_id === deleting.id}
+      onClose={() => setDeleting(null)} onDelete={async (body) => {
+        await mutate('/admin/fares/' + deleting.id, 'DELETE', body)
+        setDeleting(null)
+      }} />}
   </>
 }

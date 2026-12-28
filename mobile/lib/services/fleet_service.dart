@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../data/models.dart';
@@ -104,27 +105,46 @@ class FleetService {
     required String phone,
     required String password,
     required String confirmation,
+    required List<int> photo,
+    required String photoName,
     String? vehicleModel,
     String? registration,
   }) async {
-    final response = await http
-        .post(
-          _uri(base, '/driver/register'),
-          headers: {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({
+    final request =
+        http.MultipartRequest('POST', _uri(base, '/driver/register'))
+          ..headers['Accept'] = 'application/json'
+          ..fields.addAll({
             'name': name,
             'phone': phone,
             'password': password,
             'password_confirmation': confirmation,
-            'vehicle_model': vehicleModel,
-            'registration': registration,
-          }),
-        )
-        .timeout(const Duration(seconds: 15));
+            if (vehicleModel != null) 'vehicle_model': vehicleModel,
+            if (registration != null) 'registration': registration,
+          })
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'profile_photo',
+              photo,
+              filename: photoName,
+            ),
+          );
+    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
     await _decode(response);
+  }
+
+  Future<Uint8List?> driverPhoto(String base, String credential) async {
+    final response = await http
+        .get(
+          _uri(base, '/driver/photo'),
+          headers: {'Authorization': 'Bearer $credential', 'Accept': 'image/*'},
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw const FleetRequestException(0, 'Could not load driver photo.');
+    }
+    return response.bodyBytes;
   }
 
   Future<void> logout(String base, String credential) async {

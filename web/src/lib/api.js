@@ -17,15 +17,16 @@ export function writeSession(session) {
 }
 
 export async function request(path, { method = 'GET', body, token, signal } = {}) {
+  const multipart = body instanceof FormData
   const response = await fetch(baseUrl + path, {
     method,
     signal,
     headers: {
       Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}),
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
@@ -37,4 +38,13 @@ export async function request(path, { method = 'GET', body, token, signal } = {}
   }
   if (!data || typeof data !== 'object') throw new Error('Unexpected response from the fleet API.')
   return data
+}
+
+export async function fetchDriverPhoto(id, token, signal) {
+  const response = await fetch(baseUrl + '/admin/drivers/' + id + '/photo', {
+    headers: { Authorization: 'Bearer ' + token },
+    signal,
+  })
+  if (!response.ok) throw new Error('Could not load driver photo.')
+  return response.blob()
 }

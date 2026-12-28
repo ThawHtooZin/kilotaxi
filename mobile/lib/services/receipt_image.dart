@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -9,12 +11,15 @@ import '../data/models.dart';
 Future<void> shareTripReceipt(
   BuildContext context,
   TripRecord trip,
-  Json settings,
-) async {
+  Json settings, {
+  Uint8List? driverPhoto,
+}) async {
   final amounts = trip.breakdown;
   final number = NumberFormat.decimalPattern('en_US');
   String mmk(num value) => '${number.format(value)} MMK';
   final rows = <(String, String)>[
+    ('Driver', settings['driver_name']?.toString() ?? '—'),
+    ('Registration', settings['registration']?.toString() ?? '—'),
     ('Date', DateFormat('dd MMM yyyy, HH:mm').format(trip.startedAt.toLocal())),
     ('Distance', '${(trip.distanceMeters / 1000).toStringAsFixed(2)} km'),
     (
@@ -34,6 +39,18 @@ Future<void> shareTripReceipt(
         mmk(intValue(amounts['adjustment_mmk'])),
       ),
   ];
+  final logoBytes = await rootBundle.load('assets/branding/brother_kilo.jpg');
+  final codec = await ui.instantiateImageCodec(logoBytes.buffer.asUint8List());
+  final logo = (await codec.getNextFrame()).image;
+  codec.dispose();
+  ui.Image? photo;
+  if (driverPhoto != null) {
+    try {
+      final photoCodec = await ui.instantiateImageCodec(driverPhoto);
+      photo = (await photoCodec.getNextFrame()).image;
+      photoCodec.dispose();
+    } catch (_) {}
+  }
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(3);
   const width = 360.0;
@@ -82,8 +99,40 @@ Future<void> shareTripReceipt(
     ),
     Paint()..color = const Color(0xffffca57),
   );
-  text('KILO TAXI', 24, 40, 312, size: 23, weight: FontWeight.w800);
-  text('Trip receipt', 24, 70, 312, color: muted);
+  const logoRect = Rect.fromLTWH(24, 37, 44, 44);
+  canvas.save();
+  canvas.clipPath(Path()..addOval(logoRect));
+  canvas.drawImageRect(
+    logo,
+    Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+    logoRect,
+    Paint()..filterQuality = FilterQuality.high,
+  );
+  canvas.restore();
+  text('528 BROTHER KILO TAXI', 74, 38, 208, size: 15, weight: FontWeight.w800);
+  text('Trip receipt', 74, 67, 208, color: muted);
+  if (photo != null) {
+    canvas.save();
+    final dest = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(290, 36, 46, 48),
+      const Radius.circular(8),
+    );
+    final crop = (photo.width < photo.height ? photo.width : photo.height)
+        .toDouble();
+    canvas.clipRRect(dest);
+    canvas.drawImageRect(
+      photo,
+      Rect.fromLTWH(
+        (photo.width - crop) / 2,
+        (photo.height - crop) / 2,
+        crop,
+        crop,
+      ),
+      dest.outerRect,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    canvas.restore();
+  }
   var y = 104.0;
   for (final row in rows) {
     text(row.$1, 24, y, 148, color: muted);
@@ -114,6 +163,8 @@ Future<void> shareTripReceipt(
     (height * 3).toInt(),
   );
   picture.dispose();
+  logo.dispose();
+  photo?.dispose();
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   if (data == null) throw StateError('Could not create receipt image.');

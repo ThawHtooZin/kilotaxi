@@ -94,7 +94,7 @@ export default function AdminAccounts() {
               {!isSelf(account) && <>
                 <button className="button" disabled={busyId === account.id} onClick={() => action(account)}>{account.admin_enabled ? 'Disable' : 'Enable'}</button>
                 <button className="button" disabled={busyId === account.id} aria-label={'Delete ' + account.name}
-                  onClick={() => action(account, true)}><Trash2 size={16} /></button>
+                  onClick={() => action(account, true)}><Trash2 size={16} /> Delete</button>
               </>}
             </div></td>
           </tr>)}</tbody>

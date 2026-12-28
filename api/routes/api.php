@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminFleetController;
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\DriverFleetController;
+use App\Http\Controllers\DriverPhotoController;
 use App\Http\Controllers\FleetAuthController;
 use App\Http\Controllers\FareTimeRuleController;
 use App\Http\Controllers\FleetToolsController;
@@ -29,6 +30,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/drivers', [AdminFleetController::class, 'drivers']);
         Route::post('/drivers', [AdminFleetController::class, 'createDriver']);
         Route::get('/drivers/{driver}', [AdminFleetController::class, 'driver']);
+        Route::get('/drivers/{driver}/photo', [DriverPhotoController::class, 'admin']);
+        Route::post('/drivers/{driver}/photo', [DriverPhotoController::class, 'update']);
         Route::patch('/drivers/{driver}', [AdminFleetController::class, 'updateDriver']);
         Route::delete('/drivers/{driver}', [AdminFleetController::class, 'deleteDriver']);
         Route::get('/trips', [AdminFleetController::class, 'trips']);
@@ -37,6 +40,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/fares', [AdminFleetController::class, 'fares']);
         Route::post('/fares', [AdminFleetController::class, 'createFare']);
         Route::patch('/fares/{fare}', [AdminFleetController::class, 'updateFare']);
+        Route::delete('/fares/{fare}', [AdminFleetController::class, 'deleteFare']);
         Route::get('/fare-time-rules', [FareTimeRuleController::class, 'index']);
         Route::post('/fare-time-rules', [FareTimeRuleController::class, 'store']);
         Route::patch('/fare-time-rules/{rule}', [FareTimeRuleController::class, 'update']);
@@ -59,6 +63,7 @@ Route::prefix('v1')->group(function () {
 
     Route::prefix('driver')->middleware(['auth:sanctum', FleetAccess::class.':driver'])->group(function () {
         Route::get('/config', [DriverFleetController::class, 'config']);
+        Route::get('/photo', [DriverPhotoController::class, 'own']);
         Route::post('/logout', [FleetAuthController::class, 'logout']);
         Route::post('/trips', [DriverFleetController::class, 'submitTrip']);
         Route::get('/trips', [DriverFleetController::class, 'history']);

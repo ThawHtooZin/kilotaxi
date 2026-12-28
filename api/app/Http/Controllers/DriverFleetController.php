@@ -86,7 +86,10 @@ class DriverFleetController extends Controller
         }
 
         return [
-            'driver' => $driver->only(['id', 'name', 'phone', 'vehicle_model', 'registration']),
+            'driver' => [
+                ...$driver->only(['id', 'name', 'phone', 'vehicle_model', 'registration']),
+                'has_profile_photo' => $driver->has_profile_photo,
+            ],
             'fares' => $schedules
                 ? $fares->map(fn ($preset) => [...$preset->toArray(), 'time_rules' => $timeRules])
                 : $fares,

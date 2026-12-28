@@ -29,6 +29,7 @@ class MeterController extends ChangeNotifier {
   MeterController(this.store, this.fleet);
 
   Json settings = {};
+  Uint8List? driverPhoto;
   List<TripRecord> trips = [];
   TripRecord? active;
   bool running = false;
@@ -79,7 +80,7 @@ class MeterController extends ChangeNotifier {
     'group_name': '',
     'receipt_header': 'Kilo Taxi',
     'receipt_footer': 'Thank you',
-    'language': 'en',
+    'language': 'my',
     'dark': false,
     'wake_lock': true,
     'sound': true,
@@ -945,6 +946,7 @@ class MeterController extends ChangeNotifier {
     }
     await fleet.saveToken(config['token'] as String);
     await updateSettings({'phone_login_session': true});
+    unawaited(_loadDriverPhoto(config, base, config['token'] as String));
     sessionRejected = false;
     unawaited(refreshTools());
     unawaited(syncPending(silent: true));
@@ -1023,6 +1025,7 @@ class MeterController extends ChangeNotifier {
   }
 
   Future<void> unpair() async {
+    driverPhoto = null;
     await fleet.clearToken();
     sessionRejected = false;
     driverTools = {};
@@ -1036,6 +1039,32 @@ class MeterController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _loadDriverPhoto(
+    Json config,
+    String base,
+    String credential,
+  ) async {
+    final driver = config['driver'] as Map;
+    final id = driver['id'];
+    if (driver['has_profile_photo'] != true) {
+      if (settings['paired_driver_id'] == id) {
+        driverPhoto = null;
+        notifyListeners();
+      }
+      return;
+    }
+    try {
+      final photo = await fleet.driverPhoto(base, credential);
+      if (settings['paired_driver_id'] == id &&
+          await fleet.token == credential) {
+        driverPhoto = photo;
+        notifyListeners();
+      }
+    } catch (_) {
+      // The meter remains available if the photo cannot be fetched.
+    }
+  }
+
   Future<void> refreshFleet({bool silent = false}) async {
     String? credential;
     try {
@@ -1044,7 +1073,9 @@ class MeterController extends ChangeNotifier {
           ? await fleet.token
           : null;
       if (credential != null && credential.isNotEmpty) {
-        await _applyFleetConfig(await fleet.config(base, credential), base);
+        final config = await fleet.config(base, credential);
+        await _applyFleetConfig(config, base);
+        unawaited(_loadDriverPhoto(config, base, credential));
         await refreshTools();
         unawaited(syncPending(silent: true));
       } else {

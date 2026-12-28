@@ -199,6 +199,23 @@ class AdminFleetController extends Controller
         return response()->json($fare->fresh());
     }
 
+    public function deleteFare(Request $request, FarePreset $fare): JsonResponse
+    {
+        DB::transaction(function () use ($request, $fare) {
+            $settings = FleetSetting::lockForUpdate()->findOrFail(1);
+            abort_if(FarePreset::count() <= 1, 422, 'Keep at least one fare preset.');
+            if ((int) $settings->default_fare_id === $fare->id) {
+                $data = $request->validate([
+                    'default_fare_id' => ['required', 'integer', 'exists:fare_presets,id', Rule::notIn([$fare->id])],
+                ]);
+                $settings->update(['default_fare_id' => $data['default_fare_id']]);
+            }
+            $fare->delete();
+        });
+
+        return response()->json(['message' => 'Fare preset deleted.']);
+    }
+
     public function settings(): JsonResponse
     {
         return response()->json(FleetSetting::findOrFail(1));

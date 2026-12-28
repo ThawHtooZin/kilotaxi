@@ -13,11 +13,16 @@ class Driver extends Authenticatable
 {
     use HasApiTokens, HasFactory, SoftDeletes;
 
-    protected $fillable = ['name', 'phone', 'login_phone', 'password', 'vehicle_model', 'registration', 'enabled', 'registration_pending'];
+    protected $fillable = ['name', 'phone', 'login_phone', 'password', 'vehicle_model', 'registration', 'enabled', 'registration_pending', 'profile_photo_path'];
 
-    protected $hidden = ['password', 'login_phone'];
+    protected $hidden = ['password', 'login_phone', 'profile_photo_path'];
 
-    protected $appends = ['has_password'];
+    protected $appends = ['has_password', 'has_profile_photo'];
+
+    public function getHasProfilePhotoAttribute(): bool
+    {
+        return filled($this->profile_photo_path);
+    }
 
     protected static function booted(): void
     {

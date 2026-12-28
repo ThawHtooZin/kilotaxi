@@ -139,8 +139,12 @@ class TripScreen extends StatelessWidget {
                     label: Text(t('Share receipt')),
                     onPressed: () => runAction(
                       context,
-                      () =>
-                          shareTripReceipt(context, trip, controller.settings),
+                      () => shareTripReceipt(
+                        context,
+                        trip,
+                        controller.settings,
+                        driverPhoto: controller.driverPhoto,
+                      ),
                     ),
                   ),
                 ),
