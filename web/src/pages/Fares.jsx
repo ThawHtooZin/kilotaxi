@@ -7,11 +7,10 @@ import { money } from '../components/TripTable'
 import FareTimeRules from './FareTimeRules'
 
 const fields = [
-  ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'], ['included_meters', 'Included distance (m)'],
-  ['per_km', 'Rate per km (MMK)'], ['waiting_block_minutes', 'Waiting block (minutes)'],
-  ['waiting_block_amount', 'Charge per completed block (MMK)'], ['rounding', 'Round up to (MMK)'],
+  ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'],
+  ['per_km', 'Rate per km (MMK)'],
 ]
-const empty = { name: '', area: 'city', base_fare: 1500, included_meters: 0, per_km: 700, waiting_block_minutes: 5, waiting_block_amount: 1000, rounding: 1 }
+const empty = { name: '', area: 'city', base_fare: 1500, per_km: 700, waiting_per_minute: 200 }
 const icons = [
   ['plus', 'Extra', CirclePlus], ['passenger', 'Passenger', UsersRound], ['luggage', 'Luggage', Luggage],
   ['airport', 'Airport', Plane], ['pet', 'Pet', PawPrint], ['highway', 'Highway', Route],
@@ -32,6 +31,7 @@ function FareForm({ fare, onClose, onSave }) {
     setBusy(true)
     const body = Object.fromEntries(fields.map(([key]) => [key, key === 'name' ? form[key].trim() : Number(form[key])]))
     body.area = form.area || 'city'
+    body.waiting_per_minute = Number(form.waiting_per_minute)
     try { await onSave(body) } catch (failure) { setError(failure.message) } finally { setBusy(false) }
   }
   return <Modal title={fare ? 'Edit fare preset' : 'New fare preset'} subtitle="Set the rates used for future trips." onClose={onClose}>
@@ -40,9 +40,19 @@ function FareForm({ fare, onClose, onSave }) {
         <option value="city">City</option><option value="outside">Outside city</option>
       </select></label>
       {fields.map(([key, label]) => <label key={key} className={'field-label ' + (key === 'name' ? 'sm:col-span-2' : '')}>{label}
-        <input className="field" type={key === 'name' ? 'text' : 'number'} min={['rounding', 'waiting_block_minutes'].includes(key) ? 1 : 0} required
-          max={key === 'waiting_block_minutes' ? 1440 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+        <input className="field" type={key === 'name' ? 'text' : 'number'} min={0} required
+          value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
       </label>)}
+      <fieldset className="grid gap-3 rounded-xl border border-rule p-4 sm:col-span-2">
+        <legend className="px-1 font-semibold">Waiting charges</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="field-label">Waiting time (minutes)<input className="field" value="1" readOnly /></label>
+          <label className="field-label">Charge per waiting minute (MMK)
+            <input className="field" type="number" min="0" max="1000000" required value={form.waiting_per_minute ?? ''} onChange={(event) => setForm({ ...form, waiting_per_minute: event.target.value })} />
+          </label>
+        </div>
+        <p className="text-sm text-muted">Only completed minutes are charged. Waiting adds up across the trip.</p>
+      </fieldset>
       <div className="sm:col-span-2"><Notice error={error} /></div>
       <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="button" onClick={onClose}>Cancel</button><button className="button-primary" disabled={busy}>Save preset</button></div>
     </form>
@@ -181,10 +191,9 @@ export default function Fares() {
       <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">{fare.area === 'outside' ? 'Outside city' : 'City'} fare</p><h2 className="mt-1 text-xl font-semibold">{fare.name}</h2></div>
         {settings.data?.default_fare_id === fare.id && <span className="status-pill"><Star size={13} /> Default</span>}</div>
       <dl className="mt-5 grid gap-3 text-sm">{[
-        ['Base fare', money(fare.base_fare) + ' MMK'], ['Included distance', fare.included_meters + ' m'],
+        ['Base fare', money(fare.base_fare) + ' MMK'],
         ['Distance rate', money(fare.per_km) + ' MMK / km'],
-        ['Waiting charge', money(fare.waiting_block_amount) + ' MMK / ' + fare.waiting_block_minutes + ' min'],
-        ['Rounding', fare.rounding + ' MMK'],
+        ['Waiting charge', money(fare.waiting_per_minute) + ' MMK / min'],
       ].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-rule/70 pb-2"><dt className="text-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
       <div className="mt-5 flex flex-wrap gap-2"><button className="button" onClick={() => edit(fare)}><Pencil size={15} /> Edit</button>
         <button className="button" disabled={!data || data.length <= 1 || !settings.data}

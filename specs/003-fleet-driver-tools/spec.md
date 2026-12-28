@@ -74,7 +74,7 @@ Drivers see consistent Kilo Taxi branding and can tell whether their current loc
 
 ### Functional Requirements
 
-- **FR-001**: Admins MUST configure city and outside-city distance rates, base fare, included distance, waiting blocks and rounding.
+- **FR-001**: Admins MUST configure city and outside-city distance rates, base fare and charge per waiting minute. Distance is charged from the first meter and final fares round up to 50 MMK.
 - **FR-002**: Drivers MUST select an available pricing mode before starting a trip and see the active mode.
 - **FR-003**: The system MUST preserve and verify the selected fare and extra charge prices for the entire trip.
 - **FR-004**: Admins MUST manage named extra charges with recognizable icons and enabled status.

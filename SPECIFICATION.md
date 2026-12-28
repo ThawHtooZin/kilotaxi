@@ -97,11 +97,10 @@ Category: Settings · Page: Fare Configuration
 | ID | Feature | Description |
 | --- | --- | --- |
 | F01 | Base Fare | Set the initial charge when starting a trip. |
-| F02 | Base Distance | Set the distance included in the base fare. |
-| F03 | Distance Rate | Set the charge per additional kilometer. |
-| F04 | Waiting Charge | Set the charge per completed waiting block. |
-| F05 | Waiting Block | Set the number of minutes in each waiting block. |
-| F07 | Fare Rounding | Round the final fare to a configured increment. |
+| F03 | Distance Rate | Set the charge per kilometer from the first meter. |
+| F04 | Waiting Charge | Set the charge per completed waiting minute. |
+| F05 | Waiting Mode | Accumulate waiting before pickup and during driver-selected waits. |
+| F07 | Fare Rounding | Round the final fare up to 50 MMK. |
 | F08 | Fare Presets | Save and switch between pricing configurations. |
 
 ### Driver & Vehicle

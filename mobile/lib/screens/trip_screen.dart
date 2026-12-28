@@ -114,7 +114,8 @@ class TripScreen extends StatelessWidget {
                     if ((amounts['adjustment_mmk'] as int) > 0)
                       InfoRow(
                         t(
-                          trip.fare.usesWaitingBlocks
+                          trip.fare.usesWaitingMinutes ||
+                                  trip.fare.usesWaitingBlocks
                               ? 'Rounding'
                               : 'Rounding or minimum fare',
                         ),

@@ -265,7 +265,9 @@ class DriverToolSection extends StatelessWidget {
                 line('Distance', '${_money(fare.perKm)} MMK / km'),
                 line(
                   'Waiting',
-                  '${_money(fare.waitingBlockAmount ?? 0)} MMK / ${fare.waitingBlockMinutes ?? 0} min',
+                  fare.usesWaitingMinutes
+                      ? '${_money(fare.waitingPerMinute!)} MMK / min'
+                      : '${_money(fare.waitingBlockAmount ?? 0)} MMK / ${fare.waitingBlockMinutes ?? 0} min',
                 ),
                 const SizedBox(height: 12),
               ],

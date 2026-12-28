@@ -43,6 +43,8 @@ class KiloLocale extends InheritedWidget {
     'Ready': 'အဆင်သင့်',
     'Paused': 'ခေတ္တရပ်ထားသည်',
     'Waiting': 'စောင့်နေသည်',
+    'Resume driving': 'ခရီးဆက်မောင်းရန်',
+    'Waiting during trip': 'ခရီးစဉ်အတွင်း စောင့်နေသည်',
     'Driving': 'မောင်းနှင်နေသည်',
     'TOTAL FARE': 'စုစုပေါင်း ယာဉ်စီးခ',
     'TOTAL TIME': 'စုစုပေါင်းအချိန်',

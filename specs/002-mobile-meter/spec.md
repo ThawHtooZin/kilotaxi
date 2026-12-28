@@ -45,17 +45,17 @@ The driver can open trip history and inspect a completed trip's fare breakdown a
 
 ## 3. Fare calculation
 
-The admin supplies a base fare, included distance, price per km, waiting block duration and charge, and rounding increment. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK. The default includes no distance and uses a 1 MMK rounding increment.
+The admin supplies a base fare, price per km, and charge per waiting minute. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK. Distance is charged from the first meter. Final fares round up to 50 MMK.
 
 The calculation uses the fare snapshot from the start of the trip.
 
 1. Begin with the base fare.
-2. Charge for distance beyond the included distance, proportionally to meters traveled.
-3. Charge for each completed waiting block between Start waiting and Get in. The default is 1,000 MMK per 5 minutes. An incomplete block adds no charge.
+2. Charge for all distance proportionally to meters traveled.
+3. Charge for each completed minute of accumulated waiting before pickup and during the trip. In waiting mode total time continues and distance does not increase.
 4. Add the selected fixed-price extras.
-5. Round up to the configured increment. New fares have no minimum fare.
+5. Round up to the next 50 MMK. New fares have no minimum fare.
 
-With the default rates, 0.2 km costs 1,640 MMK before waiting or extras. A 2 km trip costs 2,900 MMK. Five minutes of pickup waiting adds 1,000 MMK.
+With a 1,500 MMK base and 700 MMK per km, 0.2 km costs 1,650 MMK after rounding. A 2 km trip costs 2,900 MMK. At 200 MMK per minute, five completed waiting minutes add 1,000 MMK.
 
 The current draft charges waiting before pickup. Whether stopped traffic during a trip should also count as waiting is open. The earlier fare configuration has a speed threshold field, retained for compatibility, which this flow does not use to charge during driving.
 
@@ -83,7 +83,7 @@ The dashboard trip detail shows recorded GPS points. With a configured self-host
 
 - Customer sees only the hotline content and back control, and tapping the number opens the dialer.
 - A driver can sign in using an admin-created phone/password account. Disabled accounts cannot sign in.
-- Starting waiting advances the clock. The fare increases after each completed waiting block. Get in begins GPS tracking after permission is granted.
+- Starting waiting advances the clock. The fare increases after each completed waiting minute. Get in begins GPS tracking after permission is granted. Waiting during a trip stops distance accumulation while total time continues.
 - A configured extra updates the total and can be removed.
 - Finishing saves the breakdown and actual route to local history. The API receives the completed trip when available.
 - Repeated sync does not duplicate the trip. Changing rates during a trip leaves its snapshot unchanged.
@@ -91,9 +91,9 @@ The dashboard trip detail shows recorded GPS points. With a configured self-host
 
 ## 7. Decisions for our next discussion
 
-1. Does waiting time also accrue when the taxi stops in traffic after pickup, or only before Get in?
+1. Waiting after pickup is selected by the driver. Stops in traffic do not automatically start waiting.
 2. What exact extra-charge buttons should appear? Please share the example image when ready. Should +2 passengers replace +1 or be added separately?
-3. Should the configured included distance or rounding increment differ from the current defaults?
+3. Final fares round up to 50 MMK.
 4. Should drivers be able to end a trip when GPS never became available, and how should the app flag it?
 5. What language should the first release use, English, Burmese or both?
 

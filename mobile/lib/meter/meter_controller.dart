@@ -205,7 +205,7 @@ class MeterController extends ChangeNotifier {
   Future<void> showMapLocation({bool requestPermission = true}) async {
     _mapVisible = true;
     if (running &&
-        active?.boarded == true &&
+        (active?.boarded == true && active?.waitingDuringTrip != true) &&
         {
           MapLocationStatus.unavailable,
           MapLocationStatus.servicesOff,
@@ -237,7 +237,8 @@ class MeterController extends ChangeNotifier {
     if (!_mapVisible ||
         _mapStarting ||
         _mapLocation != null ||
-        (running && active?.boarded == true)) {
+        (running &&
+            (active?.boarded == true && active?.waitingDuringTrip != true))) {
       return;
     }
     final generation = ++_mapGeneration;
@@ -274,7 +275,10 @@ class MeterController extends ChangeNotifier {
             : MapLocationStatus.permissionDenied;
         return;
       }
-      if (running && active?.boarded == true) return;
+      if (running &&
+          (active?.boarded == true && active?.waitingDuringTrip != true)) {
+        return;
+      }
       final LocationSettings mapSettings = Platform.isIOS
           ? AppleSettings(
               accuracy: LocationAccuracy.best,
@@ -361,7 +365,8 @@ class MeterController extends ChangeNotifier {
       await Geolocator.openLocationSettings();
     } else if (mapLocationStatus == MapLocationStatus.permissionBlocked) {
       await Geolocator.openAppSettings();
-    } else if (running && active?.boarded == true) {
+    } else if (running &&
+        (active?.boarded == true && active?.waitingDuringTrip != true)) {
       await _restartDrivingLocation(requestPermission: true);
     } else {
       await requestMapLocation();
@@ -392,7 +397,10 @@ class MeterController extends ChangeNotifier {
         return;
       }
       await _serial(() async {
-        if (!running || active?.boarded != true) return;
+        if (!running ||
+            (active?.boarded != true || active?.waitingDuringTrip == true)) {
+          return;
+        }
         _advance(DateTime.now().toUtc());
         await _stopSources();
         mapLocationStatus = MapLocationStatus.locating;
@@ -419,7 +427,8 @@ class MeterController extends ChangeNotifier {
         }
       }
     } catch (_) {}
-    if (running && active?.boarded == true) {
+    if (running &&
+        (active?.boarded == true && active?.waitingDuringTrip != true)) {
       currentPosition = null;
       mapLocationStatus = status;
       notifyListeners();
@@ -444,7 +453,7 @@ class MeterController extends ChangeNotifier {
         'Connect to the fleet server to download the fare settings.',
       );
     }
-    if (!selectedFare.usesWaitingBlocks) {
+    if (!selectedFare.usesWaitingMinutes) {
       throw Exception('Connect to the fleet server to update fare settings.');
     }
     await _startTrip(boarded: false);
@@ -453,6 +462,10 @@ class MeterController extends ChangeNotifier {
   Future<void> _startTrip({required bool boarded}) async {
     await _serial(() async {
       if (active != null) throw Exception('A trip is already active.');
+      if (settings['fare_model'] != 'schedules-v3' ||
+          _fareAuthorization == null) {
+        throw Exception('Connect to the fleet server to update fare settings.');
+      }
       active = TripRecord(
         id: const Uuid().v4(),
         startedAt: DateTime.now().toUtc(),
@@ -541,8 +554,10 @@ class MeterController extends ChangeNotifier {
     _lastPoint = null;
     _breakNext = active!.points.isNotEmpty;
     speedKph = null;
-    if (!active!.boarded) {
-      gpsStatus = 'Waiting for passenger';
+    if (active!.isWaiting) {
+      gpsStatus = active!.boarded
+          ? 'Waiting during trip'
+          : 'Waiting for passenger';
       unawaited(requestMapLocation(requestPermission: false));
       _startClock();
       unawaited(_wakeLock());
@@ -583,7 +598,7 @@ class MeterController extends ChangeNotifier {
           (position) {
             unawaited(
               _serial(() async {
-                if (!running || active == null) return;
+                if (!running || active == null || active!.isWaiting) return;
                 await _position(position);
               }).catchError((Object error) {
                 gpsStatus = 'GPS update unavailable';
@@ -611,7 +626,7 @@ class MeterController extends ChangeNotifier {
           if (!running || active == null) return;
           _advance(DateTime.now().toUtc());
           _expireMapPosition();
-          if (active!.boarded &&
+          if (!active!.isWaiting &&
               (_lastFixAt == null ||
                   DateTime.now().toUtc().difference(_lastFixAt!).inSeconds >
                       15)) {
@@ -640,16 +655,45 @@ class MeterController extends ChangeNotifier {
     });
   }
 
+  Future<void> waitDuringTrip() => _serial(() async {
+    if (active == null ||
+        !active!.boarded ||
+        active!.waitingDuringTrip ||
+        !running) {
+      return;
+    }
+    _advance(DateTime.now().toUtc());
+    active!.waitingDuringTrip = true;
+    await _stopSources();
+    _activate();
+    _sound();
+    notifyListeners();
+  });
+
+  Future<void> continueDriving() async {
+    await _permission();
+    await _serial(() async {
+      if (active == null || !active!.waitingDuringTrip || !running) return;
+      _advance(DateTime.now().toUtc());
+      await _stopSources();
+      active!.waitingDuringTrip = false;
+      _activate();
+      _sound();
+      notifyListeners();
+    });
+  }
+
   void _advance(DateTime now) {
     if (!running || active == null || _lastTick == null) return;
     final from = _lastTick!;
     final elapsed = math.max(0, now.difference(from).inMilliseconds);
     active!.activeMs += elapsed;
-    if (!active!.boarded) active!.waitingMs += elapsed;
+    if (active!.isWaiting) active!.waitingMs += elapsed;
     _lastTick = now;
   }
 
   Future<void> _position(Position position) async {
+    if (!running || active == null || active!.isWaiting) return;
     final now = DateTime.now().toUtc();
     _advance(now);
     final time = position.timestamp.toUtc();
@@ -1057,7 +1101,7 @@ class MeterController extends ChangeNotifier {
       (fare) => intValue(fare['id']) == chosen,
       orElse: () => remoteFares.first,
     );
-    if (!FareConfig.fromJson(selected).usesWaitingBlocks) {
+    if (!FareConfig.fromJson(selected).usesWaitingMinutes) {
       throw Exception('The fleet server needs updated fare settings.');
     }
     rateStatus = 'Rates synced';

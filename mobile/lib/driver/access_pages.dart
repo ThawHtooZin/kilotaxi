@@ -45,162 +45,50 @@ class _RolePageState extends State<RolePage> {
         ),
         Expanded(
           child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth >= 720) {
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const KBrand(),
-                                const SizedBox(height: 24),
-                                Container(
-                                  height: 220,
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                    color: KiloColors.surface,
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(color: KiloColors.line),
-                                  ),
-                                  child: const KRouteArtwork(),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 32),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const KText(
-                                  'Choose your role',
-                                  size: 34,
-                                  weight: FontWeight.w800,
-                                ),
-                                const SizedBox(height: 8),
-                                const KText(
-                                  'Select how you want to use Kilo Taxi.',
-                                  color: KiloColors.muted,
-                                  size: 16,
-                                ),
-                                const SizedBox(height: 24),
-                                _RoleCard(
-                                  icon: KSymbol.driver,
-                                  title: 'Driver',
-                                  subtitle: 'Sign in to use the taxi meter',
-                                  onTap: checking ? null : driver,
-                                  highlighted: true,
-                                ),
-                                const SizedBox(height: 12),
-                                _RoleCard(
-                                  icon: KSymbol.phone,
-                                  title: 'Customer',
-                                  subtitle: 'View the taxi hotline',
-                                  onTap: () => Navigator.of(context).push(
-                                    kiloRoute(
-                                      CustomerPage(
-                                        controller: widget.controller,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 52).clamp(
+                    0.0,
+                    double.infinity,
                   ),
-                );
-              }
-              return Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const KBrand(),
-                        const SizedBox(height: 30),
-                        Container(
-                          height: 142,
-                          width: double.infinity,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: KiloColors.surface,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: KiloColors.line),
-                          ),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              const KRouteArtwork(),
-                              const Positioned(
-                                left: 16,
-                                top: 14,
-                                child: KText(
-                                  'TAXI METER',
-                                  size: 11,
-                                  color: KiloColors.muted,
-                                  weight: FontWeight.w700,
-                                  spacing: 1.8,
-                                ),
-                              ),
-                              Positioned(
-                                right: 18,
-                                bottom: 14,
-                                child: Container(
-                                  width: 48,
-                                  height: 48,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: KiloColors.amber,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: const KIcon(
-                                    KSymbol.taxi,
-                                    size: 28,
-                                    color: KiloColors.ink,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        Center(
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/branding/brother_kilo.jpg',
+                              width: 124,
+                              height: 124,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 30),
+                        const SizedBox(height: 20),
                         const KText(
-                          'Choose your role',
-                          size: 34,
+                          '528 BROTHER KILO TAXI',
+                          size: 27,
                           weight: FontWeight.w800,
-                          spacing: -.9,
+                          align: TextAlign.center,
                         ),
-                        const SizedBox(height: 8),
-                        const KText(
-                          'Select how you want to use Kilo Taxi.',
-                          color: KiloColors.muted,
-                          size: 16,
-                        ),
-                        const SizedBox(height: 23),
+                        const SizedBox(height: 38),
                         _RoleCard(
                           icon: KSymbol.driver,
                           title: 'Driver',
-                          subtitle: 'Sign in to use the taxi meter',
                           onTap: checking ? null : driver,
                           highlighted: true,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
                         _RoleCard(
                           icon: KSymbol.phone,
                           title: 'Customer',
-                          subtitle: 'View the taxi hotline',
                           onTap: () => Navigator.of(context).push(
                             kiloRoute(
                               CustomerPage(controller: widget.controller),
@@ -211,8 +99,8 @@ class _RolePageState extends State<RolePage> {
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
       ],
@@ -223,24 +111,24 @@ class _RolePageState extends State<RolePage> {
 class _RoleCard extends StatelessWidget {
   final KSymbol icon;
   final String title;
-  final String subtitle;
   final VoidCallback? onTap;
   final bool highlighted;
   const _RoleCard({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.onTap,
     this.highlighted = false,
   });
+
   @override
   Widget build(BuildContext context) => KTap(
     onTap: onTap,
     child: Container(
-      padding: const EdgeInsets.all(16),
+      constraints: const BoxConstraints(minHeight: 84),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         color: KiloColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: highlighted
               ? KiloColors.amber.withValues(alpha: .65)
@@ -250,31 +138,22 @@ class _RoleCard extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: 54,
+            height: 54,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: highlighted ? KiloColors.amber : KiloColors.raised,
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: KIcon(
               icon,
               color: highlighted ? KiloColors.ink : KiloColors.text,
-              size: 25,
+              size: 28,
             ),
           ),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                KText(title, size: 21, weight: FontWeight.w700),
-                const SizedBox(height: 3),
-                KText(subtitle, size: 13, color: KiloColors.muted),
-              ],
-            ),
-          ),
-          const KIcon(KSymbol.arrow, size: 21, color: KiloColors.muted),
+          const SizedBox(width: 18),
+          Expanded(child: KText(title, size: 24, weight: FontWeight.w700)),
+          const KIcon(KSymbol.arrow, size: 23, color: KiloColors.muted),
         ],
       ),
     ),

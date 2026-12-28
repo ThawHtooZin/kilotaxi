@@ -89,15 +89,14 @@ development server is intended for local use.
 
 ### Fare update
 
-The default fare is 1,500 MMK plus 700 MMK per km from the first meter.
-Pickup waiting adds 1,000 MMK per completed 5-minute block. Both block values
-are editable in Fare settings. New fares have no minimum fare. The default
-rounding increment is 1 MMK.
+Distance is charged from the first meter. Waiting before pickup and during
+the trip is accumulated and charged for each completed minute at the rate
+set in Fare settings. Final fares round up to the next 50 MMK.
 
 Deploy the updated API and dashboard, run the migration, and update the mobile
-app together. The migration updates the original shipped default preset when
-its original rates still match. Review any customized presets in Fare settings,
-especially included distance and rounding. Existing authorized trips retain
+app together. The waiting migration converts each existing block charge to a
+per-minute rate by dividing by its duration and rounding to a whole MMK.
+Review converted rates in Fare settings. Existing authorized trips retain
 their original calculation when synced. Older app versions must update before
 downloading new rates.
 

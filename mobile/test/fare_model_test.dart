@@ -9,21 +9,22 @@ void main() {
     final trip = newTrip();
     expect(trip.total, 1500);
     trip.distanceMeters = 200;
-    expect(trip.total, 1640);
+    expect(trip.total, 1650);
     trip.distanceMeters = 2000;
     expect(trip.total, 2900);
     trip.extras.add({'label': '+1 passenger', 'amount': 500});
     expect(trip.total, 3400);
   });
 
-  test('charges only completed waiting blocks', () {
+  test('charges only completed waiting minutes', () {
     final trip = newTrip();
     for (final (seconds, expected) in [
       (0, 1500),
       (5, 1500),
-      (299, 1500),
+      (59, 1500),
+      (60, 1700),
+      (299, 2300),
       (300, 2500),
-      (599, 2500),
       (600, 3500),
     ]) {
       trip.waitingMs = seconds * 1000;

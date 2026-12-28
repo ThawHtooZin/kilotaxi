@@ -41,7 +41,7 @@ class DriverMobileFlowTest extends TestCase
     {
         parent::setUp();
 
-        $this->withHeader('X-Fare-Model', 'blocks-v1');
+        $this->withHeader('X-Fare-Model', 'schedules-v3');
     }
 
     public function test_updated_fare_rates_are_returned_to_the_driver(): void
@@ -61,17 +61,14 @@ class DriverMobileFlowTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $this->patchJson('/api/v1/admin/fares/'.$fareId, [
-            'name' => 'Updated', 'base_fare' => 1800, 'included_meters' => 500,
-            'per_km' => 900, 'waiting_block_minutes' => 3, 'waiting_block_amount' => 600,
-            'rounding' => 1,
+            'name' => 'Updated', 'base_fare' => 1800,
+            'per_km' => 900, 'waiting_per_minute' => 200,
         ], $adminHeaders)->assertOk();
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/v1/driver/config', $driverHeaders)
             ->assertOk()->assertJsonPath('fares.0.base_fare', 1800)
             ->assertJsonPath('fares.0.per_km', 900)
-            ->assertJsonPath('fares.0.waiting_block_minutes', 3)
-            ->assertJsonPath('fares.0.waiting_block_amount', 600)
-            ->assertJsonPath('fares.0.minimum_fare', null);
+            ->assertJsonPath('fares.0.waiting_per_minute', 200);
     }
 
     public function test_phone_and_password_are_enough_to_create_a_driver(): void
@@ -162,8 +159,8 @@ class DriverMobileFlowTest extends TestCase
             'fare_authorization' => $login['fare_authorization'],
             'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 2100, 'waiting_mmk' => 0, 'extras_mmk' => 500, 'adjustment_mmk' => 0],
             'extras' => [['label' => '+1 passenger', 'amount' => 500]],
-            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500, 'included_meters' => 0,
-                'per_km' => 700, 'waiting_block_minutes' => 5, 'waiting_block_amount' => 1000, 'rounding' => 1],
+            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500,
+                'per_km' => 700, 'waiting_per_minute' => 200, 'rounding' => 50],
             'route_points' => [
                 ['lat' => 16.8, 'lng' => 96.15, 'accuracy' => 8, 'time' => '2026-12-20T01:02:00Z', 'break_before' => false],
                 ['lat' => 16.81, 'lng' => 96.16, 'accuracy' => 8, 'time' => '2026-12-20T01:10:00Z', 'break_before' => false],
@@ -193,24 +190,25 @@ class DriverMobileFlowTest extends TestCase
             ->assertOk()->assertJsonPath('driver', null)->assertJsonPath('driver_name', 'Test Driver');
     }
 
-    public function test_distance_and_completed_waiting_blocks_are_verified(): void
+    public function test_distance_and_completed_waiting_minutes_are_verified(): void
     {
         [$headers, $config] = $this->driverSession();
         $fare = [
-            'name' => 'Default', 'base_fare' => 1500, 'included_meters' => 0, 'per_km' => 700,
-            'waiting_block_minutes' => 5, 'waiting_block_amount' => 1000, 'rounding' => 1,
+            'name' => 'Default', 'base_fare' => 1500, 'per_km' => 700,
+            'waiting_per_minute' => 200, 'rounding' => 50,
         ];
 
-        foreach ([[200, 0, 1640], [2000, 0, 2900], [200, 299, 1640], [200, 300, 2640], [200, 599, 2640], [200, 600, 3640]] as [$meters, $seconds, $total]) {
-            $waiting = intdiv($seconds, 300) * 1000;
+        foreach ([[200, 0, 1650], [2000, 0, 2900], [200, 59, 1650], [200, 60, 1850], [200, 299, 2450], [200, 300, 2650], [200, 600, 3650]] as [$meters, $seconds, $total]) {
+            $waiting = intdiv($seconds, 60) * 200;
+            $distance = (int) round($meters * 700 / 1000);
             $trip = [
                 'client_id' => (string) Str::uuid(),
                 'started_at' => '2026-12-20T01:00:00Z', 'ended_at' => '2026-12-20T02:00:00Z',
                 'distance_m' => $meters, 'active_seconds' => 3600, 'waiting_seconds' => $seconds,
                 'total_mmk' => $total, 'fare_authorization' => $config['fare_authorization'],
                 'breakdown' => [
-                    'base_mmk' => 1500, 'distance_mmk' => (int) round($meters * 700 / 1000),
-                    'waiting_mmk' => $waiting, 'extras_mmk' => 0, 'adjustment_mmk' => 0,
+                    'base_mmk' => 1500, 'distance_mmk' => $distance,
+                    'waiting_mmk' => $waiting, 'extras_mmk' => 0, 'adjustment_mmk' => $total - 1500 - $distance - $waiting,
                 ],
                 'extras' => [], 'fare_snapshot' => $fare,
             ];

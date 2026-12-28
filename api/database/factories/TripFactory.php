@@ -25,7 +25,7 @@ class TripFactory extends Factory
             'total_mmk' => 5000,
             'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 3500, 'waiting_mmk' => 0, 'extras_mmk' => 0, 'adjustment_mmk' => 0],
             'extras' => [],
-            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500, 'included_meters' => 0, 'per_km' => 700, 'waiting_block_minutes' => 5, 'waiting_block_amount' => 1000, 'rounding' => 1],
+            'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500, 'per_km' => 700, 'waiting_per_minute' => 200, 'rounding' => 50],
         ];
     }
 }

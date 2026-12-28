@@ -54,16 +54,8 @@ class FleetService {
   Future<Json> _withFareModel(
     Future<http.Response> Function(String model) request,
   ) async {
-    var model = 'schedules-v1';
-    var response = await request(model);
-    if (response.statusCode == 426) {
-      model = 'areas-v1';
-      response = await request(model);
-    }
-    if (response.statusCode == 426) {
-      model = 'blocks-v1';
-      response = await request(model);
-    }
+    const model = 'schedules-v3';
+    final response = await request(model);
     final result = await _decode(response);
     return {...result, '_fare_model': model};
   }

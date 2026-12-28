@@ -403,18 +403,15 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
           final breakdown = trip?.breakdown;
           final rows = <(String, String)>[
             ('Base fare', '${money(fare.baseFare)} MMK'),
-            (
-              'Included distance',
-              '${(fare.includedMeters / 1000).toStringAsFixed(2)} km',
-            ),
             ('Additional distance', '${money(fare.perKm)} MMK / km'),
             (
-              'Pickup waiting',
-              fare.usesWaitingBlocks
+              'Waiting charge',
+              fare.usesWaitingMinutes
+                  ? '${money(fare.waitingPerMinute!)} MMK / min'
+                  : fare.usesWaitingBlocks
                   ? '${money(fare.waitingBlockAmount!)} MMK / ${fare.waitingBlockMinutes} min completed'
                   : '${money(fare.perWaitMinute)} MMK / min',
             ),
-            ('Round up to', '${money(fare.rounding)} MMK'),
             for (final rule in fare.timeRules ?? <Json>[])
               (
                 '${rule['name']} · ${_clockMinute(intValue(rule['start_minute']))}–${_clockMinute(intValue(rule['end_minute']))}',
@@ -475,7 +472,7 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
         animation: c,
         builder: (context, _) {
           final trip = c.active;
-          final waiting = trip != null && !trip.boarded;
+          final waiting = trip?.isWaiting == true;
           final state = trip == null
               ? 'Ready'
               : !c.running
@@ -486,7 +483,7 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
           final total = trip?.total ?? c.selectedFare.initialTotal;
           final speed =
               c.speedKph?.round().toString() ??
-              (trip?.boarded == true && c.running ? '—' : '0');
+              (trip?.boarded == true && !waiting && c.running ? '—' : '0');
           final header = Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             child: Row(
@@ -663,21 +660,21 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ? 'Start waiting'
                       : !c.running
                       ? 'Resume trip'
-                      : waiting
+                      : !trip.boarded
                       ? 'Get in'
                       : 'Finish trip',
                   icon: trip == null
                       ? KSymbol.clock
                       : !c.running
                       ? KSymbol.arrow
-                      : waiting
+                      : !trip.boarded
                       ? KSymbol.taxi
                       : KSymbol.stop,
                   color: trip == null
                       ? KiloColors.amber
                       : !c.running
                       ? KiloColors.green
-                      : waiting
+                      : !trip.boarded
                       ? KiloColors.amber
                       : KiloColors.red,
                   onTap: busy
@@ -686,7 +683,7 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ? startWaiting
                       : !c.running
                       ? () => run(c.resume)
-                      : waiting
+                      : !trip.boarded
                       ? () => run(c.boardPassenger)
                       : finish,
                 ),
@@ -699,6 +696,22 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                         'Pause',
                         onTap: busy || !c.running ? null : () => run(c.pause),
                       ),
+                      if (trip.boarded) ...[
+                        const SizedBox(width: 8),
+                        _MeterAction(
+                          trip.waitingDuringTrip
+                              ? KSymbol.arrow
+                              : KSymbol.clock,
+                          trip.waitingDuringTrip ? 'Resume driving' : 'Waiting',
+                          onTap: busy || !c.running
+                              ? null
+                              : () => run(
+                                  trip.waitingDuringTrip
+                                      ? c.continueDriving
+                                      : c.waitDuringTrip,
+                                ),
+                        ),
+                      ],
                       const SizedBox(width: 8),
                       _MeterIconAction(
                         KSymbol.plus,

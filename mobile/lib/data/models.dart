@@ -12,10 +12,10 @@ class FareConfig {
   final String? area;
   final List<Json>? timeRules;
   final int baseFare;
-  final int includedMeters;
   final int perKm;
   final int? waitingBlockMinutes;
   final int? waitingBlockAmount;
+  final int? waitingPerMinute;
   // Retained for trips created by earlier app versions.
   final int perWaitMinute;
   final int? minimumFare;
@@ -28,18 +28,19 @@ class FareConfig {
     this.area,
     this.timeRules,
     this.baseFare = 1500,
-    this.includedMeters = 0,
     this.perKm = 700,
-    this.waitingBlockMinutes = 5,
-    this.waitingBlockAmount = 1000,
+    this.waitingBlockMinutes,
+    this.waitingBlockAmount,
+    int? waitingPerMinute = 200,
     this.perWaitMinute = 100,
     this.minimumFare,
     this.waitingKph = 5,
-    this.rounding = 1,
-  });
+    this.rounding = 50,
+  }) : waitingPerMinute = waitingBlockMinutes == null ? waitingPerMinute : null;
 
   factory FareConfig.fromJson(Json json) {
     final blocks = json['waiting_block_minutes'] != null;
+    final minutes = json['waiting_per_minute'] != null;
     return FareConfig(
       id: intValue(json['id']),
       name: json['name'] as String? ?? 'Default',
@@ -48,7 +49,6 @@ class FareConfig {
           ?.map((rule) => Map<String, dynamic>.from(rule as Map))
           .toList(),
       baseFare: intValue(json['base_fare'], 1500),
-      includedMeters: intValue(json['included_meters'], blocks ? 0 : 1000),
       perKm: intValue(json['per_km'], 700),
       waitingBlockMinutes: blocks
           ? math.max(1, intValue(json['waiting_block_minutes'], 5))
@@ -56,26 +56,39 @@ class FareConfig {
       waitingBlockAmount: blocks
           ? intValue(json['waiting_block_amount'], 1000)
           : null,
+      waitingPerMinute: minutes ? intValue(json['waiting_per_minute']) : null,
       perWaitMinute: intValue(json['per_wait_minute'], 100),
-      minimumFare: !blocks && json['minimum_fare'] != null
+      minimumFare: !blocks && !minutes && json['minimum_fare'] != null
           ? intValue(json['minimum_fare'])
           : null,
       waitingKph: intValue(json['waiting_kph'], 5),
-      rounding: math.max(1, intValue(json['rounding'], blocks ? 1 : 100)),
+      rounding: math.max(
+        1,
+        intValue(
+          json['rounding'],
+          minutes
+              ? 50
+              : blocks
+              ? 1
+              : 100,
+        ),
+      ),
     );
   }
 
   bool get usesWaitingBlocks =>
       waitingBlockMinutes != null && waitingBlockAmount != null;
+  bool get usesWaitingMinutes => waitingPerMinute != null;
 
   Json get snapshot => {
     'name': name,
     if (area != null) 'area': area,
     if (timeRules != null) 'time_rules': timeRules,
     'base_fare': baseFare,
-    'included_meters': includedMeters,
     'per_km': perKm,
-    if (usesWaitingBlocks) ...{
+    if (usesWaitingMinutes)
+      'waiting_per_minute': waitingPerMinute
+    else if (usesWaitingBlocks) ...{
       'waiting_block_minutes': waitingBlockMinutes,
       'waiting_block_amount': waitingBlockAmount,
     } else ...{
@@ -87,7 +100,7 @@ class FareConfig {
   };
 
   int get initialTotal {
-    final amount = usesWaitingBlocks
+    final amount = usesWaitingMinutes || usesWaitingBlocks
         ? baseFare
         : math.max(baseFare, minimumFare ?? 0);
     return ((amount + rounding - 1) ~/ rounding) * rounding;
@@ -136,6 +149,10 @@ class TripRecord {
   DateTime? endedAt;
   TripStatus status;
   final FareConfig fare;
+  final Json? recordedBreakdown;
+  final int? recordedTotal;
+  // Only used to finish trips recovered from older installations.
+  final Json? legacySnapshot;
   double distanceMeters;
   double? maxSpeedKph;
   String? startLocality;
@@ -143,6 +160,8 @@ class TripRecord {
   int activeMs;
   int waitingMs;
   bool boarded;
+  bool waitingDuringTrip;
+  bool get isWaiting => !boarded || waitingDuringTrip;
   bool synced = false;
   int? fleetDriverId;
   String? fleetAddress;
@@ -154,6 +173,9 @@ class TripRecord {
     required this.id,
     required this.startedAt,
     required this.fare,
+    this.recordedBreakdown,
+    this.recordedTotal,
+    this.legacySnapshot,
     this.endedAt,
     this.status = TripStatus.completed,
     this.distanceMeters = 0,
@@ -163,6 +185,7 @@ class TripRecord {
     this.activeMs = 0,
     this.waitingMs = 0,
     this.boarded = true,
+    this.waitingDuringTrip = false,
     List<Json>? extras,
     List<TripPoint>? points,
     this.fleetDriverId,
@@ -172,13 +195,16 @@ class TripRecord {
        points = points ?? [];
 
   Json get breakdown {
+    if (recordedBreakdown != null) return recordedBreakdown!;
     final base = fare.baseFare;
-    final distance =
-        (math.max(0, distanceMeters.round() - fare.includedMeters) *
-                fare.perKm /
-                1000)
-            .round();
-    final waiting = fare.usesWaitingBlocks
+    final billableMeters = math.max(
+      0,
+      distanceMeters.round() - intValue(legacySnapshot?['included_meters']),
+    );
+    final distance = (billableMeters * fare.perKm / 1000).round();
+    final waiting = fare.usesWaitingMinutes
+        ? (waitingMs ~/ 60000) * fare.waitingPerMinute!
+        : fare.usesWaitingBlocks
         ? (waitingMs ~/ (fare.waitingBlockMinutes! * 60000)) *
               fare.waitingBlockAmount!
         : ((waitingMs ~/ 1000) * fare.perWaitMinute / 60).round();
@@ -188,7 +214,7 @@ class TripRecord {
     );
     final time = timeCharge;
     final subtotal = base + distance + waiting + extra + time;
-    final minimum = fare.usesWaitingBlocks
+    final minimum = fare.usesWaitingMinutes || fare.usesWaitingBlocks
         ? subtotal
         : math.max(subtotal, fare.minimumFare ?? 0);
     final total =
@@ -225,7 +251,8 @@ class TripRecord {
   }
 
   int get total =>
-      breakdown.values.fold<int>(0, (sum, value) => sum + (value as int));
+      recordedTotal ??
+      breakdown.values.fold<int>(0, (sum, value) => sum + intValue(value));
 
   factory TripRecord.fromJson(Json json) => TripRecord(
     id: json['id'] as String,
@@ -237,6 +264,15 @@ class TripRecord {
         ? TripStatus.cancelled
         : TripStatus.completed,
     fare: FareConfig.fromJson(Map<String, dynamic>.from(json['fare'] as Map)),
+    legacySnapshot: (json['fare'] as Map).containsKey('included_meters')
+        ? (Map<String, dynamic>.from(json['fare'] as Map)..remove('id'))
+        : null,
+    recordedBreakdown: json['recorded_breakdown'] == null
+        ? null
+        : Map<String, dynamic>.from(json['recorded_breakdown'] as Map),
+    recordedTotal: json['recorded_total'] == null
+        ? null
+        : intValue(json['recorded_total']),
     distanceMeters: (json['distance_m'] as num).toDouble(),
     maxSpeedKph: (json['max_speed_kph'] as num?)?.toDouble(),
     startLocality: json['start_locality'] as String?,
@@ -244,6 +280,7 @@ class TripRecord {
     activeMs: intValue(json['active_ms']),
     waitingMs: intValue(json['waiting_ms']),
     boarded: json['boarded'] != false,
+    waitingDuringTrip: json['waiting_during_trip'] == true,
     fleetDriverId: json['fleet_driver_id'] == null
         ? null
         : intValue(json['fleet_driver_id']),
@@ -270,6 +307,12 @@ class TripRecord {
         fare: FareConfig.fromJson(
           Map<String, dynamic>.from(json['fare_snapshot'] as Map),
         ),
+        recordedBreakdown: json['breakdown'] == null
+            ? null
+            : Map<String, dynamic>.from(json['breakdown'] as Map),
+        recordedTotal: json['total_mmk'] == null
+            ? null
+            : intValue(json['total_mmk']),
         distanceMeters: (json['distance_m'] as num).toDouble(),
         maxSpeedKph: (json['max_speed_kph'] as num?)?.toDouble(),
         startLocality: json['start_locality'] as String?,
@@ -288,7 +331,11 @@ class TripRecord {
     'started_at': startedAt.toUtc().toIso8601String(),
     'ended_at': endedAt?.toUtc().toIso8601String(),
     'status': status.name,
-    'fare': fare.toJson(),
+    'fare': legacySnapshot == null
+        ? fare.toJson()
+        : {'id': fare.id, ...legacySnapshot!},
+    if (recordedBreakdown != null) 'recorded_breakdown': recordedBreakdown,
+    if (recordedTotal != null) 'recorded_total': recordedTotal,
     'distance_m': distanceMeters,
     'max_speed_kph': maxSpeedKph,
     'start_locality': startLocality,
@@ -296,6 +343,7 @@ class TripRecord {
     'active_ms': activeMs,
     'waiting_ms': waitingMs,
     'boarded': boarded,
+    'waiting_during_trip': waitingDuringTrip,
     'extras': extras,
     'fleet_driver_id': fleetDriverId,
     'fleet_address': fleetAddress,
@@ -317,7 +365,7 @@ class TripRecord {
     'total_mmk': total,
     'breakdown': breakdown,
     'extras': extras,
-    'fare_snapshot': fare.snapshot,
+    'fare_snapshot': legacySnapshot ?? fare.snapshot,
     'fare_authorization': fareAuthorization,
     'route_points': points.map((point) => point.toJson()).toList(),
   };

@@ -10,6 +10,16 @@ class Trip extends Model
 {
     use HasFactory;
 
+    public function toArray(): array
+    {
+        $data = parent::toArray();
+        if (isset($data['fare_snapshot']) && is_array($data['fare_snapshot'])) {
+            unset($data['fare_snapshot']['included_meters']);
+        }
+
+        return $data;
+    }
+
     protected $hidden = ['route_points'];
 
     protected $fillable = [
