@@ -40,7 +40,7 @@ class DriverFleetController extends Controller
 
     public function config(Request $request): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'schedules-v3') {
+        if ($request->header('X-Fare-Model') !== 'schedules-v4') {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
@@ -61,7 +61,7 @@ class DriverFleetController extends Controller
             ->get(['id', 'label', 'amount', 'icon']);
         $snapshot = $fare->only([
             'name', 'base_fare', 'per_km',
-            'waiting_per_minute', 'rounding',
+            'waiting_per_minute', 'waiting_free_minutes', 'rounding',
         ]);
         $authorizedCharges = $charges->map(fn ($charge) => [
             'label' => $charge->label, 'amount' => (int) $charge->amount,
@@ -72,7 +72,7 @@ class DriverFleetController extends Controller
             foreach ($fares as $preset) {
                 $rates = $preset->only([
                     'name', 'base_fare', 'per_km',
-                    'waiting_per_minute', 'rounding', 'area',
+                    'waiting_per_minute', 'waiting_free_minutes', 'rounding', 'area',
                 ]);
                 if ($schedules) {
                     $rates['time_rules'] = $timeRules;
@@ -129,7 +129,8 @@ class DriverFleetController extends Controller
             'extras.*' => ['array:label,amount'],
             'extras.*.label' => ['required', 'string', 'max:100'],
             'extras.*.amount' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,waiting_per_minute,rounding,area,time_rules'],
+            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,waiting_per_minute,waiting_free_minutes,rounding,area,time_rules'],
+            'fare_snapshot.waiting_free_minutes' => ['sometimes', 'integer', 'min:0', 'max:1440'],
             'fare_snapshot.time_rules' => ['sometimes', 'array'],
             'fare_snapshot.time_rules.*' => ['array:name,start_minute,end_minute,amount'],
             'fare_snapshot.time_rules.*.name' => ['required', 'string', 'max:100'],
@@ -233,7 +234,7 @@ class DriverFleetController extends Controller
         $usesWaitingBlocks = isset($fare['waiting_block_minutes'], $fare['waiting_block_amount']);
         $usesWaitingMinutes = isset($fare['waiting_per_minute']);
         $waiting = $usesWaitingMinutes
-            ? intdiv((int) $data['waiting_seconds'], 60) * (int) $fare['waiting_per_minute']
+            ? max(0, intdiv((int) $data['waiting_seconds'], 60) - (int) ($fare['waiting_free_minutes'] ?? 0)) * (int) $fare['waiting_per_minute']
             : ($usesWaitingBlocks
                 ? intdiv((int) $data['waiting_seconds'], (int) $fare['waiting_block_minutes'] * 60) * (int) $fare['waiting_block_amount']
                 : (int) round($data['waiting_seconds'] * $fare['per_wait_minute'] / 60));

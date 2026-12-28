@@ -350,6 +350,7 @@ class AdminFleetController extends Controller
             'base_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
             'per_km' => ['required', 'integer', 'min:0', 'max:1000000'],
             'waiting_per_minute' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'waiting_free_minutes' => ['required', 'integer', 'min:0', 'max:1440'],
         ];
     }
 }

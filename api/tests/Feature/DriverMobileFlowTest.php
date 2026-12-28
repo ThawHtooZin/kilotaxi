@@ -41,7 +41,7 @@ class DriverMobileFlowTest extends TestCase
     {
         parent::setUp();
 
-        $this->withHeader('X-Fare-Model', 'schedules-v3');
+        $this->withHeader('X-Fare-Model', 'schedules-v4');
     }
 
     public function test_updated_fare_rates_are_returned_to_the_driver(): void
@@ -62,12 +62,13 @@ class DriverMobileFlowTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->patchJson('/api/v1/admin/fares/'.$fareId, [
             'name' => 'Updated', 'base_fare' => 1800,
-            'per_km' => 900, 'waiting_per_minute' => 200,
+            'per_km' => 900, 'waiting_free_minutes' => 10, 'waiting_per_minute' => 200,
         ], $adminHeaders)->assertOk();
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/v1/driver/config', $driverHeaders)
             ->assertOk()->assertJsonPath('fares.0.base_fare', 1800)
             ->assertJsonPath('fares.0.per_km', 900)
+            ->assertJsonPath('fares.0.waiting_free_minutes', 10)
             ->assertJsonPath('fares.0.waiting_per_minute', 200);
     }
 
@@ -160,7 +161,7 @@ class DriverMobileFlowTest extends TestCase
             'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 2100, 'waiting_mmk' => 0, 'extras_mmk' => 500, 'adjustment_mmk' => 0],
             'extras' => [['label' => '+1 passenger', 'amount' => 500]],
             'fare_snapshot' => ['name' => 'Default', 'base_fare' => 1500,
-                'per_km' => 700, 'waiting_per_minute' => 200, 'rounding' => 50],
+                'per_km' => 700, 'waiting_free_minutes' => 10, 'waiting_per_minute' => 200, 'rounding' => 50],
             'route_points' => [
                 ['lat' => 16.8, 'lng' => 96.15, 'accuracy' => 8, 'time' => '2026-12-20T01:02:00Z', 'break_before' => false],
                 ['lat' => 16.81, 'lng' => 96.16, 'accuracy' => 8, 'time' => '2026-12-20T01:10:00Z', 'break_before' => false],
@@ -195,11 +196,11 @@ class DriverMobileFlowTest extends TestCase
         [$headers, $config] = $this->driverSession();
         $fare = [
             'name' => 'Default', 'base_fare' => 1500, 'per_km' => 700,
-            'waiting_per_minute' => 200, 'rounding' => 50,
+            'waiting_free_minutes' => 10, 'waiting_per_minute' => 200, 'rounding' => 50,
         ];
 
-        foreach ([[200, 0, 1650], [2000, 0, 2900], [200, 59, 1650], [200, 60, 1850], [200, 299, 2450], [200, 300, 2650], [200, 600, 3650]] as [$meters, $seconds, $total]) {
-            $waiting = intdiv($seconds, 60) * 200;
+        foreach ([[200, 0, 1650], [2000, 0, 2900], [200, 599, 1650], [200, 600, 1650], [200, 659, 1650], [200, 660, 1850], [200, 720, 2050]] as [$meters, $seconds, $total]) {
+            $waiting = max(0, intdiv($seconds, 60) - 10) * 200;
             $distance = (int) round($meters * 700 / 1000);
             $trip = [
                 'client_id' => (string) Str::uuid(),

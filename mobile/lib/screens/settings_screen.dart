@@ -433,6 +433,14 @@ class FareSettingsScreen extends StatelessWidget {
           max: 1000000,
         ),
         SettingField(
+          'waiting_free_minutes',
+          t('Free waiting time (minutes)'),
+          (f.waitingFreeMinutes ?? 10).toString(),
+          number: true,
+          min: 0,
+          max: 1440,
+        ),
+        SettingField(
           'waiting_per_minute',
           t('Charge per waiting minute'),
           (f.waitingPerMinute ?? 200).toString(),

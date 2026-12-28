@@ -20,6 +20,7 @@ class FarePresetFactory extends Factory
             'waiting_block_minutes' => 5,
             'waiting_block_amount' => 1000,
             'waiting_per_minute' => 200,
+            'waiting_free_minutes' => 10,
             'rounding' => 50,
         ];
     }

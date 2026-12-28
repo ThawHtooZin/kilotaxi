@@ -86,7 +86,7 @@ class FleetAuthController extends Controller
 
     public function driverLogin(Request $request, DriverFleetController $fleet): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'schedules-v3') {
+        if ($request->header('X-Fare-Model') !== 'schedules-v4') {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 

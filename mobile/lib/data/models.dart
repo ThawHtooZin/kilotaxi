@@ -16,6 +16,7 @@ class FareConfig {
   final int? waitingBlockMinutes;
   final int? waitingBlockAmount;
   final int? waitingPerMinute;
+  final int? waitingFreeMinutes;
   // Retained for trips created by earlier app versions.
   final int perWaitMinute;
   final int? minimumFare;
@@ -32,6 +33,7 @@ class FareConfig {
     this.waitingBlockMinutes,
     this.waitingBlockAmount,
     int? waitingPerMinute = 200,
+    this.waitingFreeMinutes = 10,
     this.perWaitMinute = 100,
     this.minimumFare,
     this.waitingKph = 5,
@@ -57,6 +59,9 @@ class FareConfig {
           ? intValue(json['waiting_block_amount'], 1000)
           : null,
       waitingPerMinute: minutes ? intValue(json['waiting_per_minute']) : null,
+      waitingFreeMinutes: json['waiting_free_minutes'] == null
+          ? null
+          : intValue(json['waiting_free_minutes']),
       perWaitMinute: intValue(json['per_wait_minute'], 100),
       minimumFare: !blocks && !minutes && json['minimum_fare'] != null
           ? intValue(json['minimum_fare'])
@@ -86,9 +91,11 @@ class FareConfig {
     if (timeRules != null) 'time_rules': timeRules,
     'base_fare': baseFare,
     'per_km': perKm,
-    if (usesWaitingMinutes)
-      'waiting_per_minute': waitingPerMinute
-    else if (usesWaitingBlocks) ...{
+    if (usesWaitingMinutes) ...{
+      'waiting_per_minute': waitingPerMinute,
+      if (waitingFreeMinutes != null)
+        'waiting_free_minutes': waitingFreeMinutes,
+    } else if (usesWaitingBlocks) ...{
       'waiting_block_minutes': waitingBlockMinutes,
       'waiting_block_amount': waitingBlockAmount,
     } else ...{
@@ -203,7 +210,8 @@ class TripRecord {
     );
     final distance = (billableMeters * fare.perKm / 1000).round();
     final waiting = fare.usesWaitingMinutes
-        ? (waitingMs ~/ 60000) * fare.waitingPerMinute!
+        ? math.max(0, waitingMs ~/ 60000 - (fare.waitingFreeMinutes ?? 0)) *
+              fare.waitingPerMinute!
         : fare.usesWaitingBlocks
         ? (waitingMs ~/ (fare.waitingBlockMinutes! * 60000)) *
               fare.waitingBlockAmount!

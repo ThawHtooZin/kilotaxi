@@ -462,7 +462,7 @@ class MeterController extends ChangeNotifier {
   Future<void> _startTrip({required bool boarded}) async {
     await _serial(() async {
       if (active != null) throw Exception('A trip is already active.');
-      if (settings['fare_model'] != 'schedules-v3' ||
+      if (settings['fare_model'] != 'schedules-v4' ||
           _fareAuthorization == null) {
         throw Exception('Connect to the fleet server to update fare settings.');
       }

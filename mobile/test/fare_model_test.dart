@@ -16,16 +16,18 @@ void main() {
     expect(trip.total, 3400);
   });
 
-  test('charges only completed waiting minutes', () {
+  test('charges only completed minutes after the waiting allowance', () {
     final trip = newTrip();
     for (final (seconds, expected) in [
       (0, 1500),
       (5, 1500),
       (59, 1500),
-      (60, 1700),
-      (299, 2300),
-      (300, 2500),
-      (600, 3500),
+      (60, 1500),
+      (599, 1500),
+      (600, 1500),
+      (659, 1500),
+      (660, 1700),
+      (720, 1900),
     ]) {
       trip.waitingMs = seconds * 1000;
       expect(trip.total, expected, reason: 'Waiting for $seconds seconds');

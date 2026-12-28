@@ -263,6 +263,8 @@ class DriverToolSection extends StatelessWidget {
                 ),
                 line('Base fare', '${_money(fare.baseFare)} MMK'),
                 line('Distance', '${_money(fare.perKm)} MMK / km'),
+                if (fare.usesWaitingMinutes && fare.waitingFreeMinutes != null)
+                  line('Free waiting time', '${fare.waitingFreeMinutes} min'),
                 line(
                   'Waiting',
                   fare.usesWaitingMinutes

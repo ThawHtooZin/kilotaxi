@@ -54,7 +54,7 @@ class FleetService {
   Future<Json> _withFareModel(
     Future<http.Response> Function(String model) request,
   ) async {
-    const model = 'schedules-v3';
+    const model = 'schedules-v4';
     final response = await request(model);
     final result = await _decode(response);
     return {...result, '_fare_model': model};

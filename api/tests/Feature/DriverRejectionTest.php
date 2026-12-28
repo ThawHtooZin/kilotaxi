@@ -30,7 +30,7 @@ class DriverRejectionTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->postJson('/api/v1/driver/login', [
             'phone' => '09123456789', 'password' => 'driver-password',
-        ], ['X-Fare-Model' => 'schedules-v3'])->assertForbidden();
+        ], ['X-Fare-Model' => 'schedules-v4'])->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->patchJson('/api/v1/admin/drivers/'.$driver->id, ['enabled' => true], $headers)
             ->assertOk()->assertJsonPath('registration_rejected_at', null);

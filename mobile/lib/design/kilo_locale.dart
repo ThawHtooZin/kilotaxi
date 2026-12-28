@@ -78,6 +78,7 @@ class KiloLocale extends InheritedWidget {
     'Total fare': 'ကျသင့်ငွေ',
     'Time charges': 'အချိန်အလိုက် အပိုကြေး',
     'Waiting charge': 'စောင့်ခ',
+    'Free waiting time': 'အခမဲ့ စောင့်ဆိုင်းချိန်',
     'Fare adjustment': 'ယာဉ်စီးခ ညှိနှိုင်းမှု',
     'Extra charges': 'အပိုကြေးများ',
     'Driver tools': 'ယာဉ်မောင်း လုပ်ဆောင်ချက်များ',

@@ -90,8 +90,8 @@ development server is intended for local use.
 ### Fare update
 
 Distance is charged from the first meter. Waiting before pickup and during
-the trip is accumulated and charged for each completed minute at the rate
-set in Fare settings. Final fares round up to the next 50 MMK.
+the trip is accumulated. The configured free waiting time is deducted before
+charging for each additional completed minute. Final fares round up to 50 MMK.
 
 Deploy the updated API and dashboard, run the migration, and update the mobile
 app together. The waiting migration converts each existing block charge to a

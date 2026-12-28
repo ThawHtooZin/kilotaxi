@@ -45,17 +45,17 @@ The driver can open trip history and inspect a completed trip's fare breakdown a
 
 ## 3. Fare calculation
 
-The admin supplies a base fare, price per km, and charge per waiting minute. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK. Distance is charged from the first meter. Final fares round up to 50 MMK.
+The admin supplies a base fare, price per km, free waiting time in minutes, and charge per additional waiting minute. The admin can configure fixed-price extra charges and enable or disable each preset. Amounts are in MMK. Distance is charged from the first meter. Final fares round up to 50 MMK.
 
 The calculation uses the fare snapshot from the start of the trip.
 
 1. Begin with the base fare.
 2. Charge for all distance proportionally to meters traveled.
-3. Charge for each completed minute of accumulated waiting before pickup and during the trip. In waiting mode total time continues and distance does not increase.
+3. Accumulate waiting before pickup and during the trip. Charge for completed minutes beyond the configured free allowance. In waiting mode total time continues and distance does not increase.
 4. Add the selected fixed-price extras.
 5. Round up to the next 50 MMK. New fares have no minimum fare.
 
-With a 1,500 MMK base and 700 MMK per km, 0.2 km costs 1,650 MMK after rounding. A 2 km trip costs 2,900 MMK. At 200 MMK per minute, five completed waiting minutes add 1,000 MMK.
+With a 1,500 MMK base and 700 MMK per km, 0.2 km costs 1,650 MMK after rounding. A 2 km trip costs 2,900 MMK. With 10 free waiting minutes and a rate of 200 MMK per minute, 11 completed waiting minutes add 200 MMK.
 
 The current draft charges waiting before pickup. Whether stopped traffic during a trip should also count as waiting is open. The earlier fare configuration has a speed threshold field, retained for compatibility, which this flow does not use to charge during driving.
 

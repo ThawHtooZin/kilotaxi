@@ -404,6 +404,8 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
           final rows = <(String, String)>[
             ('Base fare', '${money(fare.baseFare)} MMK'),
             ('Additional distance', '${money(fare.perKm)} MMK / km'),
+            if (fare.waitingFreeMinutes != null && fare.usesWaitingMinutes)
+              ('Free waiting time', '${fare.waitingFreeMinutes} min'),
             (
               'Waiting charge',
               fare.usesWaitingMinutes
