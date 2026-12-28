@@ -32,6 +32,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/drivers/{driver}', [AdminFleetController::class, 'driver']);
         Route::get('/drivers/{driver}/photo', [DriverPhotoController::class, 'admin']);
         Route::post('/drivers/{driver}/photo', [DriverPhotoController::class, 'update']);
+        Route::post('/drivers/{driver}/reject', [AdminFleetController::class, 'rejectDriver']);
         Route::patch('/drivers/{driver}', [AdminFleetController::class, 'updateDriver']);
         Route::delete('/drivers/{driver}', [AdminFleetController::class, 'deleteDriver']);
         Route::get('/trips', [AdminFleetController::class, 'trips']);

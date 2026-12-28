@@ -128,7 +128,7 @@ class DriverMobileFlowTest extends TestCase
         $this->getJson('/api/v1/driver/config', $driverHeaders)->assertUnauthorized();
         $this->postJson('/api/v1/driver/login', [
             'phone' => '09 123 456 789', 'password' => 'driver-password',
-        ])->assertUnauthorized();
+        ])->assertForbidden();
 
         $this->app['auth']->forgetGuards();
         $this->deleteJson('/api/v1/admin/drivers/'.$driver['id'], [], $headers)->assertOk();
@@ -156,6 +156,8 @@ class DriverMobileFlowTest extends TestCase
             'started_at' => '2026-12-20T01:00:00Z',
             'ended_at' => '2026-12-20T01:10:00Z',
             'distance_m' => 3000, 'active_seconds' => 600, 'waiting_seconds' => 120,
+            'max_speed_kph' => 53.4, 'start_locality' => 'Yangon, Myanmar',
+            'end_locality' => 'Yangon, Myanmar',
             'total_mmk' => 4100,
             'fare_authorization' => $login['fare_authorization'],
             'breakdown' => ['base_mmk' => 1500, 'distance_mmk' => 2100, 'waiting_mmk' => 0, 'extras_mmk' => 500, 'adjustment_mmk' => 0],
@@ -171,6 +173,13 @@ class DriverMobileFlowTest extends TestCase
         $this->app['auth']->forgetGuards();
         $id = $this->postJson('/api/v1/driver/trips', $trip, $headers)->assertOk()->json('id');
         $this->postJson('/api/v1/driver/trips', $trip, $headers)->assertOk()->assertJsonPath('id', $id);
+        $changed = $trip;
+        $changed['max_speed_kph'] = 60;
+        $this->postJson('/api/v1/driver/trips', $changed, $headers)->assertConflict();
+        $this->getJson('/api/v1/driver/trips', $headers)->assertOk()
+            ->assertJsonPath('data.0.max_speed_kph', 53.4)
+            ->assertJsonPath('data.0.start_locality', 'Yangon, Myanmar')
+            ->assertJsonPath('data.0.end_locality', 'Yangon, Myanmar');
         $forged = $trip;
         $forged['fare_snapshot']['base_fare'] = 1;
         $this->postJson('/api/v1/driver/trips', $forged, $headers)->assertUnprocessable();

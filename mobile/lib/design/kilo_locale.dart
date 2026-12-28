@@ -6,8 +6,11 @@ class KiloLocale extends InheritedWidget {
 
   static String translate(BuildContext context, String text) {
     final locale = context.dependOnInheritedWidgetOfExactType<KiloLocale>();
-    return locale?.language == 'my' ? (_my[text] ?? text) : text;
+    return translateFor(locale?.language, text);
   }
+
+  static String translateFor(String? language, String text) =>
+      language == 'my' ? (_my[text] ?? text) : text;
 
   @override
   bool updateShouldNotify(KiloLocale oldWidget) =>
@@ -61,7 +64,17 @@ class KiloLocale extends InheritedWidget {
     'Completed': 'ပြီးဆုံး',
     'Cancelled': 'ပယ်ဖျက်',
     'Recorded route': 'မှတ်တမ်းတင်ထားသောလမ်းကြောင်း',
-    'Base fare': 'အခြေခံခ',
+    'Base fare': 'စတက်',
+    'Car license': 'ကားနံပါတ်',
+    'Start location': 'ခရီးအစနေရာ',
+    'End location': 'ခရီးအဆုံးနေရာ',
+    'Start time': 'စတင်ချိန်',
+    'End time': 'ပြီးဆုံးချိန်',
+    'Highest speed': 'အမြင့်ဆုံးမြန်နှုန်း',
+    'Travel distance': 'ခရီးအကွာအဝေး',
+    'Additional charge': 'အပိုကြေး',
+    'Total fare': 'ကျသင့်ငွေ',
+    'Time charges': 'အချိန်အလိုက် အပိုကြေး',
     'Waiting charge': 'စောင့်ခ',
     'Fare adjustment': 'ယာဉ်စီးခ ညှိနှိုင်းမှု',
     'Extra charges': 'အပိုကြေးများ',

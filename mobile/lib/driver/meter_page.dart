@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' as ui show ImageByteFormat;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
@@ -1236,6 +1238,7 @@ class TripSummaryPage extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    final routeKey = GlobalKey();
     return KPage(
       child: Center(
         child: ConstrainedBox(
@@ -1274,7 +1277,11 @@ class TripSummaryPage extends StatelessWidget {
                     'Keep the app open until the trip is uploaded.',
                     color: KiloColors.amber,
                   ),
-                VoucherCard(trip: trip, controller: controller),
+                VoucherCard(
+                  trip: trip,
+                  controller: controller,
+                  routeBoundaryKey: routeKey,
+                ),
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -1286,11 +1293,23 @@ class TripSummaryPage extends StatelessWidget {
                           foreground: KiloColors.text,
                           onTap: () async {
                             try {
+                              final boundary =
+                                  routeKey.currentContext?.findRenderObject()
+                                      as RenderRepaintBoundary?;
+                              final routeImage = boundary == null
+                                  ? null
+                                  : await boundary.toImage(pixelRatio: 2);
+                              final routeBytes = await routeImage?.toByteData(
+                                format: ui.ImageByteFormat.png,
+                              );
+                              routeImage?.dispose();
+                              if (!context.mounted) return;
                               await shareTripReceipt(
                                 context,
                                 trip,
                                 controller.settings,
                                 driverPhoto: controller.driverPhoto,
+                                routeImage: routeBytes?.buffer.asUint8List(),
                               );
                             } catch (_) {
                               if (context.mounted) {

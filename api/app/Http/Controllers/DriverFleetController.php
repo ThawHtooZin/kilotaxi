@@ -25,7 +25,7 @@ class DriverFleetController extends Controller
     {
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
         $trips = $request->user()->trips()
-            ->select(['client_id', 'started_at', 'ended_at', 'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'status'])
+            ->select(['client_id', 'started_at', 'ended_at', 'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'status', 'max_speed_kph', 'start_locality', 'end_locality'])
             ->orderByDesc('ended_at')->orderByDesc('id')->paginate(100);
 
         return response()->json($trips);
@@ -112,6 +112,9 @@ class DriverFleetController extends Controller
             'started_at' => ['required', 'date'],
             'ended_at' => ['required', 'date', 'after_or_equal:started_at'],
             'distance_m' => ['required', 'integer', 'min:0', 'max:1000000000'],
+            'max_speed_kph' => ['sometimes', 'nullable', 'numeric', 'between:0,200'],
+            'start_locality' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'end_locality' => ['sometimes', 'nullable', 'string', 'max:160'],
             'active_seconds' => ['required', 'integer', 'min:0', 'max:10000000'],
             'waiting_seconds' => ['required', 'integer', 'min:0', 'lte:active_seconds'],
             'total_mmk' => ['required', 'integer', 'min:0', 'max:100000000000'],
@@ -175,6 +178,11 @@ class DriverFleetController extends Controller
                     'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk',
                     'breakdown', 'extras', 'fare_snapshot', 'route_points', 'status',
                 ]);
+                foreach (['max_speed_kph', 'start_locality', 'end_locality'] as $key) {
+                    if (array_key_exists($key, $data)) {
+                        $existing[$key] = $trip->{$key};
+                    }
+                }
                 $incoming = array_intersect_key($data, $existing);
                 if ($existing != $incoming
                     || $trip->started_at->utc()->format('Y-m-d H:i:s') !== $data['started_at']

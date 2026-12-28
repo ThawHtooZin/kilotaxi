@@ -81,6 +81,10 @@ class AdminFleetController extends Controller
     public function updateDriver(Request $request, Driver $driver): JsonResponse
     {
         $data = $request->validate($this->driverRules($driver, true));
+        if ($data['enabled'] ?? false) {
+            $data['registration_rejected_at'] = null;
+            $data['registration_rejection_reason'] = null;
+        }
         if (($data['enabled'] ?? false) && $driver->registration_pending) {
             $data['registration_pending'] = false;
         }
@@ -107,6 +111,26 @@ class AdminFleetController extends Controller
         });
 
         return response()->json($driver->fresh());
+    }
+
+    public function rejectDriver(Request $request, Driver $driver): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $updated = DB::transaction(function () use ($driver, $data) {
+            $pending = Driver::whereKey($driver->id)->lockForUpdate()->firstOrFail();
+            abort_unless($pending->registration_pending, 409, 'This registration is no longer pending.');
+            $pending->update([
+                'enabled' => false,
+                'registration_pending' => false,
+                'registration_rejected_at' => now(),
+                'registration_rejection_reason' => $data['reason'] ?? null,
+            ]);
+            $pending->tokens()->delete();
+
+            return $pending->fresh();
+        });
+
+        return response()->json($updated);
     }
 
     public function deleteDriver(Driver $driver): JsonResponse

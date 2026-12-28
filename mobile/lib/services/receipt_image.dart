@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:typed_data';
 
@@ -7,37 +8,49 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/models.dart';
+import '../design/kilo_locale.dart';
+import '../design/kilo_ui.dart';
 
 Future<void> shareTripReceipt(
   BuildContext context,
   TripRecord trip,
   Json settings, {
   Uint8List? driverPhoto,
+  Uint8List? routeImage,
 }) async {
   final amounts = trip.breakdown;
   final number = NumberFormat.decimalPattern('en_US');
-  String mmk(num value) => '${number.format(value)} MMK';
-  final rows = <(String, String)>[
-    ('Driver', settings['driver_name']?.toString() ?? '—'),
-    ('Registration', settings['registration']?.toString() ?? '—'),
-    ('Date', DateFormat('dd MMM yyyy, HH:mm').format(trip.startedAt.toLocal())),
-    ('Distance', '${(trip.distanceMeters / 1000).toStringAsFixed(2)} km'),
+  String tr(String value) =>
+      KiloLocale.translateFor(settings['language'] as String?, value);
+  String present(Object? value) =>
+      value == null || value.toString().trim().isEmpty ? '—' : value.toString();
+  final date = DateFormat('dd-MMM-yyyy hh:mm a', 'en_US');
+  String time(DateTime value) => date
+      .format(value.toLocal())
+      .replaceAll(' AM', ' am')
+      .replaceAll(' PM', ' pm');
+  final details = <(String, String)>[
+    ('Driver', present(settings['driver_name'])),
+    ('Car license', present(settings['registration'])),
+    ('Start location', present(trip.startLocality)),
+    ('End location', present(trip.endLocality)),
+    ('Start time', time(trip.startedAt)),
+    ('End time', trip.endedAt == null ? '—' : time(trip.endedAt!)),
     (
-      'Time',
-      '${trip.activeMs ~/ 60000} min ${(trip.activeMs ~/ 1000) % 60} sec',
+      'Highest speed',
+      trip.maxSpeedKph == null ? '—' : '${trip.maxSpeedKph!.round()} km/h',
     ),
-    ('Base fare', mmk(intValue(amounts['base_mmk']))),
-    ('Distance charge', mmk(intValue(amounts['distance_mmk']))),
-    ('Waiting charge', mmk(intValue(amounts['waiting_mmk']))),
+  ];
+  final charges = <(String, int)>[
+    ('Base fare', intValue(amounts['base_mmk'])),
+    ('Travel distance', intValue(amounts['distance_mmk'])),
+    if (intValue(amounts['waiting_mmk']) > 0)
+      ('Waiting charge', intValue(amounts['waiting_mmk'])),
     if (intValue(amounts['time_mmk']) > 0)
-      ('Time charges', mmk(intValue(amounts['time_mmk']))),
-    for (final extra in trip.extras)
-      (extra['label'] as String, mmk(intValue(extra['amount']))),
+      ('Time charges', intValue(amounts['time_mmk'])),
+    ('Additional charge', intValue(amounts['extras_mmk'])),
     if (intValue(amounts['adjustment_mmk']) > 0)
-      (
-        trip.fare.usesWaitingBlocks ? 'Rounding' : 'Rounding or minimum fare',
-        mmk(intValue(amounts['adjustment_mmk'])),
-      ),
+      ('Fare adjustment', intValue(amounts['adjustment_mmk'])),
   ];
   final logoBytes = await rootBundle.load('assets/branding/brother_kilo.jpg');
   final codec = await ui.instantiateImageCodec(logoBytes.buffer.asUint8List());
@@ -51,112 +64,219 @@ Future<void> shareTripReceipt(
       photoCodec.dispose();
     } catch (_) {}
   }
+  ui.Image? route;
+  if (routeImage != null) {
+    final routeCodec = await ui.instantiateImageCodec(routeImage);
+    route = (await routeCodec.getNextFrame()).image;
+    routeCodec.dispose();
+  }
+  TextPainter painter(
+    String value,
+    double width,
+    Color color,
+    double size,
+    FontWeight weight, {
+    TextAlign align = TextAlign.left,
+  }) => TextPainter(
+    text: TextSpan(
+      text: value,
+      style: TextStyle(
+        color: color,
+        fontSize: size,
+        fontWeight: weight,
+        height: 1.3,
+      ),
+    ),
+    textDirection: ui.TextDirection.ltr,
+    textAlign: align,
+  )..layout(minWidth: width, maxWidth: width);
+
+  const width = 420.0;
+  const margin = 22.0;
+  final rows = <(TextPainter, TextPainter, double, double)>[];
+  for (var i = 0; i < details.length; i++) {
+    final photoSpace = photo != null && i < 3 ? 76.0 : 0.0;
+    final valueWidth = width - margin * 2 - 120 - 8 - photoSpace;
+    final left = painter(
+      tr(details[i].$1),
+      120,
+      KiloColors.muted,
+      15,
+      FontWeight.w400,
+    );
+    final right = painter(
+      details[i].$2,
+      valueWidth,
+      KiloColors.text,
+      15,
+      FontWeight.w500,
+    );
+    rows.add((left, right, math.max(left.height, right.height) + 8, 150));
+  }
+  final detailHeight = rows.fold<double>(0, (sum, row) => sum + row.$3);
+  final chargeRows = <(TextPainter, TextPainter, double)>[];
+  if (trip.status == TripStatus.completed) {
+    for (final charge in charges) {
+      final title = charge.$1 == 'Travel distance'
+          ? '${tr(charge.$1)} (${(trip.distanceMeters / 1000).toStringAsFixed(2)} km)'
+          : tr(charge.$1);
+      final left = painter(title, 285, KiloColors.muted, 15, FontWeight.w400);
+      final right = painter(
+        number.format(charge.$2),
+        85,
+        KiloColors.text,
+        15,
+        FontWeight.w600,
+        align: TextAlign.right,
+      );
+      chargeRows.add((left, right, math.max(left.height, right.height) + 8));
+    }
+  }
+  final chargeHeight = chargeRows.fold<double>(0, (sum, row) => sum + row.$3);
+  final routeHeight = route == null
+      ? 0.0
+      : math.min(260.0, 376 * route.height / route.width);
+  final height =
+      92.0 +
+      math.max(detailHeight, photo == null ? 0 : 86) +
+      18 +
+      chargeHeight +
+      (trip.status == TripStatus.completed ? 64 : 30) +
+      (route == null ? 0 : routeHeight + 45);
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(3);
-  const width = 360.0;
-  final height = 220.0 + rows.length * 34;
-  const ink = Color(0xff17232c);
-  const muted = Color(0xff566570);
-  void text(
+  canvas.drawRect(
+    Rect.fromLTWH(0, 0, width, height),
+    Paint()..color = KiloColors.background,
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(8, 8, width - 16, height - 16),
+      const Radius.circular(16),
+    ),
+    Paint()..color = KiloColors.surface,
+  );
+  void drawText(
     String value,
     double x,
     double y,
-    double maxWidth, {
-    double size = 14,
-    Color color = ink,
-    FontWeight weight = FontWeight.w400,
-    TextAlign align = TextAlign.left,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: value,
-        style: TextStyle(fontSize: size, color: color, fontWeight: weight),
-      ),
-      textDirection: ui.TextDirection.ltr,
-      textAlign: align,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(minWidth: maxWidth, maxWidth: maxWidth);
-    painter.paint(canvas, Offset(x, y));
-    painter.dispose();
+    double w,
+    Color color,
+    double size,
+    FontWeight weight,
+  ) {
+    final p = painter(value, w, color, size, weight);
+    p.paint(canvas, Offset(x, y));
+    p.dispose();
   }
 
-  canvas.drawRect(
-    Rect.fromLTWH(0, 0, width, height),
-    Paint()..color = const Color(0xffe9edf0),
-  );
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(10, 10, 340, height - 20),
-      const Radius.circular(16),
-    ),
-    Paint()..color = Colors.white,
-  );
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(
-      const Rect.fromLTWH(24, 24, 312, 5),
-      const Radius.circular(2),
-    ),
-    Paint()..color = const Color(0xffffca57),
-  );
-  const logoRect = Rect.fromLTWH(24, 37, 44, 44);
-  canvas.save();
-  canvas.clipPath(Path()..addOval(logoRect));
-  canvas.drawImageRect(
-    logo,
-    Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
-    logoRect,
-    Paint()..filterQuality = FilterQuality.high,
-  );
-  canvas.restore();
-  text('528 BROTHER KILO TAXI', 74, 38, 208, size: 15, weight: FontWeight.w800);
-  text('Trip receipt', 74, 67, 208, color: muted);
-  if (photo != null) {
+  void drawImage(ui.Image image, Rect dest) {
+    final crop = math.min(image.width, image.height).toDouble();
     canvas.save();
-    final dest = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(290, 36, 46, 48),
-      const Radius.circular(8),
-    );
-    final crop = (photo.width < photo.height ? photo.width : photo.height)
-        .toDouble();
-    canvas.clipRRect(dest);
+    canvas.clipRRect(RRect.fromRectAndRadius(dest, const Radius.circular(9)));
     canvas.drawImageRect(
-      photo,
+      image,
       Rect.fromLTWH(
-        (photo.width - crop) / 2,
-        (photo.height - crop) / 2,
+        (image.width - crop) / 2,
+        (image.height - crop) / 2,
         crop,
         crop,
       ),
-      dest.outerRect,
+      dest,
       Paint()..filterQuality = FilterQuality.high,
     );
     canvas.restore();
   }
-  var y = 104.0;
+
+  void line(double y) => canvas.drawLine(
+    Offset(margin, y),
+    Offset(width - margin, y),
+    Paint()
+      ..color = KiloColors.line
+      ..strokeWidth = 1,
+  );
+  drawImage(logo, const Rect.fromLTWH(22, 22, 48, 48));
+  drawText(
+    '528 BROTHER KILO TAXI',
+    82,
+    30,
+    310,
+    KiloColors.text,
+    19,
+    FontWeight.w800,
+  );
+  line(82);
+  if (photo != null) drawImage(photo, const Rect.fromLTWH(320, 92, 76, 82));
+  var y = 92.0;
   for (final row in rows) {
-    text(row.$1, 24, y, 148, color: muted);
-    text(row.$2, 174, y, 162, weight: FontWeight.w600, align: TextAlign.right);
-    y += 34;
+    row.$1.paint(canvas, Offset(margin, y));
+    row.$2.paint(canvas, Offset(margin + 128, y));
+    y += row.$3;
+    row.$1.dispose();
+    row.$2.dispose();
   }
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(24, y + 4, 312, 58),
-      const Radius.circular(10),
-    ),
-    Paint()..color = const Color(0xffffca57),
-  );
-  text('Total', 36, y + 21, 90, size: 17, weight: FontWeight.w700);
-  text(
-    mmk(trip.total),
-    128,
-    y + 18,
-    196,
-    size: 21,
-    weight: FontWeight.w800,
-    align: TextAlign.right,
-  );
-  text('Thank you', 24, y + 76, 312, color: muted, align: TextAlign.center);
+  y = math.max(y, photo == null ? y : 178);
+  line(y + 3);
+  y += 13;
+  for (final row in chargeRows) {
+    row.$1.paint(canvas, Offset(margin, y));
+    row.$2.paint(canvas, Offset(width - margin - 85, y));
+    y += row.$3;
+    row.$1.dispose();
+    row.$2.dispose();
+  }
+  if (trip.status == TripStatus.completed) {
+    line(y + 2);
+    drawText(
+      tr('Total fare'),
+      margin,
+      y + 13,
+      150,
+      KiloColors.text,
+      17,
+      FontWeight.w700,
+    );
+    final total = painter(
+      '${number.format(trip.total)} MMK',
+      205,
+      KiloColors.amber,
+      22,
+      FontWeight.w800,
+      align: TextAlign.right,
+    );
+    total.paint(canvas, Offset(width - margin - 205, y + 9));
+    total.dispose();
+    y += 64;
+  } else {
+    y += 30;
+  }
+  if (route != null) {
+    drawText(
+      tr('Recorded route'),
+      margin,
+      y,
+      376,
+      KiloColors.text,
+      16,
+      FontWeight.w700,
+    );
+    final displayWidth = math.min(
+      376.0,
+      routeHeight * route.width / route.height,
+    );
+    final destination = Rect.fromLTWH(
+      (width - displayWidth) / 2,
+      y + 28,
+      displayWidth,
+      routeHeight,
+    );
+    canvas.drawImageRect(
+      route,
+      Rect.fromLTWH(0, 0, route.width.toDouble(), route.height.toDouble()),
+      destination,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+  }
   final picture = recorder.endRecording();
   final image = await picture.toImage(
     (width * 3).toInt(),
@@ -165,6 +285,7 @@ Future<void> shareTripReceipt(
   picture.dispose();
   logo.dispose();
   photo?.dispose();
+  route?.dispose();
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   if (data == null) throw StateError('Could not create receipt image.');

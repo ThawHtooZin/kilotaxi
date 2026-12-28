@@ -15,6 +15,7 @@ class Trip extends Model
     protected $fillable = [
         'driver_id', 'client_id', 'started_at', 'ended_at', 'distance_m',
         'active_seconds', 'waiting_seconds', 'total_mmk', 'breakdown', 'extras', 'fare_snapshot', 'route_points', 'status',
+        'max_speed_kph', 'start_locality', 'end_locality',
     ];
 
     protected function casts(): array
@@ -26,6 +27,7 @@ class Trip extends Model
             'active_seconds' => 'integer',
             'waiting_seconds' => 'integer',
             'total_mmk' => 'integer',
+            'max_speed_kph' => 'float',
             'breakdown' => 'array',
             'extras' => 'array',
             'fare_snapshot' => 'array',

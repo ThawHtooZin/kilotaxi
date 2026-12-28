@@ -4,33 +4,19 @@ import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../meter/meter_controller.dart';
 import 'kilo_locale.dart';
+import 'kilo_ui.dart';
 import 'trace_map.dart';
 
 class VoucherCard extends StatelessWidget {
   final TripRecord trip;
   final MeterController controller;
-  const VoucherCard({super.key, required this.trip, required this.controller});
-
-  static const ink = Color(0xff17232c);
-  static const muted = Color(0xff52616b);
-  static const line = Color(0xffd4dce2);
-
-  Widget _text(
-    BuildContext context,
-    String value, {
-    double size = 15,
-    bool bold = false,
-    Color color = ink,
-  }) => Text(
-    KiloLocale.translate(context, value),
-    style: TextStyle(
-      inherit: false,
-      color: color,
-      fontSize: size,
-      fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-      height: 1.35,
-    ),
-  );
+  final GlobalKey? routeBoundaryKey;
+  const VoucherCard({
+    super.key,
+    required this.trip,
+    required this.controller,
+    this.routeBoundaryKey,
+  });
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -39,62 +25,119 @@ class VoucherCard extends StatelessWidget {
       final settings = controller.settings;
       final amounts = trip.breakdown;
       final number = NumberFormat.decimalPattern('en_US');
-      String mmk(int value) => '${number.format(value)} MMK';
-      final date = DateFormat('dd MMM yyyy · HH:mm');
-      String location(TripPoint point) =>
-          '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+      String mmk(int value) => number.format(value);
+      String present(Object? value) =>
+          value == null || value.toString().trim().isEmpty
+          ? '—'
+          : value.toString();
+      final date = DateFormat('dd-MMM-yyyy hh:mm a', 'en_US');
+      String time(DateTime value) => date
+          .format(value.toLocal())
+          .replaceAll(' AM', ' am')
+          .replaceAll(' PM', ' pm');
       final details = <(String, String)>[
-        ('Driver', settings['driver_name']?.toString() ?? '—'),
+        ('Driver', present(settings['driver_name'])),
+        ('Car license', present(settings['registration'])),
+        ('Start location', present(trip.startLocality)),
+        ('End location', present(trip.endLocality)),
+        ('Start time', time(trip.startedAt)),
+        ('End time', trip.endedAt == null ? '—' : time(trip.endedAt!)),
         (
-          'Registration',
-          settings['registration']?.toString().trim().isNotEmpty == true
-              ? settings['registration'].toString()
-              : '—',
-        ),
-        ('Start time', date.format(trip.startedAt.toLocal())),
-        (
-          'End time',
-          trip.endedAt == null ? '—' : date.format(trip.endedAt!.toLocal()),
-        ),
-        ('Distance', '${(trip.distanceMeters / 1000).toStringAsFixed(2)} km'),
-        (
-          'Duration',
-          '${trip.activeMs ~/ 60000} min ${(trip.activeMs ~/ 1000) % 60} sec',
+          'Highest speed',
+          trip.maxSpeedKph == null ? '—' : '${trip.maxSpeedKph!.round()} km/h',
         ),
       ];
-      final charges = <(String, int)>[
-        ('Base fare', intValue(amounts['base_mmk'])),
-        ('Distance charge', intValue(amounts['distance_mmk'])),
-        if (intValue(amounts['waiting_mmk']) > 0)
-          ('Waiting charge', intValue(amounts['waiting_mmk'])),
-        if (intValue(amounts['time_mmk']) > 0)
-          ('Time charges', intValue(amounts['time_mmk'])),
-        for (final extra in trip.extras)
-          (extra['label'] as String, intValue(extra['amount'])),
-        if (intValue(amounts['adjustment_mmk']) > 0)
-          ('Rounding or minimum fare', intValue(amounts['adjustment_mmk'])),
-      ];
-      Widget row(String label, String value, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+      final distance = (trip.distanceMeters / 1000).toStringAsFixed(2);
+      Widget label(
+        String value, {
+        bool bold = false,
+        Color color = KiloColors.muted,
+      }) => Text(
+        KiloLocale.translate(context, value),
+        style: TextStyle(
+          inherit: false,
+          fontSize: 15,
+          height: 1.35,
+          color: color,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+        ),
+      );
+      Widget valueText(
+        String value, {
+        bool bold = false,
+        Color color = KiloColors.text,
+        TextAlign align = TextAlign.left,
+      }) => Text(
+        value,
+        textAlign: align,
+        style: TextStyle(
+          inherit: false,
+          fontSize: 15,
+          height: 1.35,
+          color: color,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+        ),
+      );
+      Widget detail((String, String) item) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _text(context, label, color: muted)),
-            const SizedBox(width: 12),
-            Flexible(flex: 2, child: _text(context, value, bold: bold)),
+            Expanded(flex: 2, child: label(item.$1)),
+            const SizedBox(width: 8),
+            Expanded(flex: 3, child: valueText(item.$2)),
           ],
         ),
       );
+      Widget charge(
+        String title,
+        int amount, {
+        bool total = false,
+        String? suffix,
+      }) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: label(
+                      title,
+                      bold: total,
+                      color: total ? KiloColors.text : KiloColors.muted,
+                    ),
+                  ),
+                  if (suffix != null) Flexible(child: valueText(' $suffix')),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            valueText(
+              total ? '${mmk(amount)} MMK' : mmk(amount),
+              bold: total,
+              color: total ? KiloColors.amber : KiloColors.text,
+              align: TextAlign.right,
+            ),
+          ],
+        ),
+      );
+      const divider = Divider(color: KiloColors.line, height: 18);
       return ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: ColoredBox(
-          color: const Color(0xfff8fafb),
+          color: KiloColors.surface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                color: const Color(0xff75c3fa),
-                padding: const EdgeInsets.all(12),
+                color: KiloColors.raised,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     ClipOval(
@@ -106,19 +149,18 @@ class VoucherCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: _text(
-                        context,
+                    const Expanded(
+                      child: KText(
                         '528 BROTHER KILO TAXI',
-                        size: 18,
-                        bold: true,
+                        size: 17,
+                        weight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -128,24 +170,23 @@ class VoucherCard extends StatelessWidget {
                         Expanded(
                           child: Column(
                             children: [
-                              for (final item in details.take(2))
-                                row(item.$1, item.$2),
+                              for (final item in details.take(3)) detail(item),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(9),
                           child: SizedBox(
-                            width: 74,
-                            height: 88,
+                            width: 68,
+                            height: 80,
                             child: controller.driverPhoto == null
                                 ? const ColoredBox(
-                                    color: Color(0xffdce8f0),
+                                    color: KiloColors.raised,
                                     child: Icon(
                                       Icons.person_outline,
-                                      color: muted,
-                                      size: 38,
+                                      color: KiloColors.muted,
+                                      size: 36,
                                     ),
                                   )
                                 : Image.memory(
@@ -156,27 +197,50 @@ class VoucherCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    for (final item in details.skip(2)) row(item.$1, item.$2),
-                    if (trip.points.isNotEmpty) ...[
-                      row('Start location', location(trip.points.first)),
-                      row('End location', location(trip.points.last)),
-                    ],
-                    const Divider(color: line, height: 22),
+                    for (final item in details.skip(3)) detail(item),
+                    divider,
                     if (trip.status == TripStatus.completed) ...[
-                      for (final charge in charges)
-                        row(charge.$1, mmk(charge.$2)),
-                      const Divider(color: line, height: 22),
-                      row('Total fare', mmk(trip.total), bold: true),
-                      const Divider(color: line, height: 22),
+                      charge('Base fare', intValue(amounts['base_mmk'])),
+                      charge(
+                        'Travel distance',
+                        intValue(amounts['distance_mmk']),
+                        suffix: '($distance km)',
+                      ),
+                      if (intValue(amounts['waiting_mmk']) > 0)
+                        charge(
+                          'Waiting charge',
+                          intValue(amounts['waiting_mmk']),
+                        ),
+                      if (intValue(amounts['time_mmk']) > 0)
+                        charge('Time charges', intValue(amounts['time_mmk'])),
+                      charge(
+                        'Additional charge',
+                        intValue(amounts['extras_mmk']),
+                      ),
+                      if (intValue(amounts['adjustment_mmk']) > 0)
+                        charge(
+                          'Fare adjustment',
+                          intValue(amounts['adjustment_mmk']),
+                        ),
+                      divider,
+                      charge('Total fare', trip.total, total: true),
+                      divider,
                     ],
-                    _text(context, 'Recorded route', bold: true, size: 17),
-                    const SizedBox(height: 10),
-                    KTraceMap(
-                      points: trip.points,
-                      height: 260,
-                      tileTemplate: controller.tileTemplate,
-                      attribution: controller.tileAttribution,
-                      attributionUrl: controller.tileAttributionUrl,
+                    const KText(
+                      'Recorded route',
+                      size: 16,
+                      weight: FontWeight.w700,
+                    ),
+                    const SizedBox(height: 8),
+                    RepaintBoundary(
+                      key: routeBoundaryKey,
+                      child: KTraceMap(
+                        points: trip.points,
+                        height: 260,
+                        tileTemplate: controller.tileTemplate,
+                        attribution: controller.tileAttribution,
+                        attributionUrl: controller.tileAttributionUrl,
+                      ),
                     ),
                   ],
                 ),

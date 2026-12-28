@@ -137,6 +137,9 @@ class TripRecord {
   TripStatus status;
   final FareConfig fare;
   double distanceMeters;
+  double? maxSpeedKph;
+  String? startLocality;
+  String? endLocality;
   int activeMs;
   int waitingMs;
   bool boarded;
@@ -154,6 +157,9 @@ class TripRecord {
     this.endedAt,
     this.status = TripStatus.completed,
     this.distanceMeters = 0,
+    this.maxSpeedKph,
+    this.startLocality,
+    this.endLocality,
     this.activeMs = 0,
     this.waitingMs = 0,
     this.boarded = true,
@@ -232,6 +238,9 @@ class TripRecord {
         : TripStatus.completed,
     fare: FareConfig.fromJson(Map<String, dynamic>.from(json['fare'] as Map)),
     distanceMeters: (json['distance_m'] as num).toDouble(),
+    maxSpeedKph: (json['max_speed_kph'] as num?)?.toDouble(),
+    startLocality: json['start_locality'] as String?,
+    endLocality: json['end_locality'] as String?,
     activeMs: intValue(json['active_ms']),
     waitingMs: intValue(json['waiting_ms']),
     boarded: json['boarded'] != false,
@@ -262,6 +271,9 @@ class TripRecord {
           Map<String, dynamic>.from(json['fare_snapshot'] as Map),
         ),
         distanceMeters: (json['distance_m'] as num).toDouble(),
+        maxSpeedKph: (json['max_speed_kph'] as num?)?.toDouble(),
+        startLocality: json['start_locality'] as String?,
+        endLocality: json['end_locality'] as String?,
         activeMs: intValue(json['active_seconds']) * 1000,
         waitingMs: intValue(json['waiting_seconds']) * 1000,
         extras: (json['extras'] as List? ?? [])
@@ -278,6 +290,9 @@ class TripRecord {
     'status': status.name,
     'fare': fare.toJson(),
     'distance_m': distanceMeters,
+    'max_speed_kph': maxSpeedKph,
+    'start_locality': startLocality,
+    'end_locality': endLocality,
     'active_ms': activeMs,
     'waiting_ms': waitingMs,
     'boarded': boarded,
@@ -294,6 +309,9 @@ class TripRecord {
     'started_at': startedAt.toUtc().toIso8601String(),
     'ended_at': endedAt!.toUtc().toIso8601String(),
     'distance_m': distanceMeters.round(),
+    'max_speed_kph': maxSpeedKph,
+    'start_locality': startLocality,
+    'end_locality': endLocality,
     'active_seconds': activeMs ~/ 1000,
     'waiting_seconds': waitingMs ~/ 1000,
     'total_mmk': total,

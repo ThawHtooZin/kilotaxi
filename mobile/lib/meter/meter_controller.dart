@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
@@ -728,12 +730,24 @@ class MeterController extends ChangeNotifier {
       displacementMeters: movementDistance,
       accuracyMeters: position.accuracy,
     )) {
+      if (position.speed.isFinite &&
+          position.speed >= 0 &&
+          position.speed * 3.6 < 3) {
+        active!.maxSpeedKph ??= 0;
+      }
       gpsStatus = 'Waiting for movement';
       notifyListeners();
       return;
     }
     _movementAnchor = position;
     if ((speedKph ?? 0) < 3 && movementSpeed != null) speedKph = movementSpeed;
+    final measuredSpeed = speedKph;
+    if (measuredSpeed != null &&
+        measuredSpeed.isFinite &&
+        measuredSpeed >= 0 &&
+        measuredSpeed <= 200) {
+      active!.maxSpeedKph = math.max(active!.maxSpeedKph ?? 0, measuredSpeed);
+    }
     gpsStatus = 'GPS ready · ${position.accuracy.round()} m';
     TripPoint? point;
     final last = _lastPoint;
@@ -815,6 +829,44 @@ class MeterController extends ChangeNotifier {
     _scheduleUploads();
   }
 
+  Future<String?> _locality(TripPoint point) async {
+    try {
+      final places = await Geocoding(locale: const Locale('en'))
+          .placemarkFromCoordinates(point.latitude, point.longitude)
+          .timeout(const Duration(seconds: 5));
+      if (places.isEmpty) return null;
+      final place = places.first;
+      String? clean(String? value) =>
+          value == null || value.trim().isEmpty ? null : value.trim();
+      final city =
+          clean(place.locality) ??
+          clean(place.subAdministrativeArea) ??
+          clean(place.administrativeArea);
+      final country = clean(place.country);
+      final label = <String>{
+        if (city != null) city,
+        if (country != null) country,
+      }.join(', ');
+      if (label.isEmpty) return null;
+      return label.length > 160 ? label.substring(0, 160) : label;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _resolveLocalities(TripRecord trip) async {
+    if (trip.points.isEmpty) return;
+    final first = trip.points.first;
+    final last = trip.points.last;
+    if (first.latitude == last.latitude && first.longitude == last.longitude) {
+      trip.startLocality = trip.endLocality = await _locality(first);
+    } else {
+      final labels = await Future.wait([_locality(first), _locality(last)]);
+      trip.startLocality = labels[0];
+      trip.endLocality = labels[1];
+    }
+  }
+
   Future<TripRecord> finish() => _serial(() async {
     final trip = active;
     if (trip == null) throw Exception('No active trip.');
@@ -824,6 +876,7 @@ class MeterController extends ChangeNotifier {
     await _stopSources();
     trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
     active = null;
+    await _resolveLocalities(trip);
     _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
     unawaited(requestMapLocation(requestPermission: false));
@@ -843,6 +896,7 @@ class MeterController extends ChangeNotifier {
     trip.status = TripStatus.cancelled;
     trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
     active = null;
+    await _resolveLocalities(trip);
     _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
     unawaited(requestMapLocation(requestPermission: false));

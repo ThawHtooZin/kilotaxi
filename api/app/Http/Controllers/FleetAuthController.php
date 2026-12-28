@@ -100,6 +100,9 @@ class FleetAuthController extends Controller
         if ($driver->registration_pending) {
             return response()->json(['message' => 'Your registration is awaiting admin approval.'], 403);
         }
+        if ($driver->registration_rejected_at) {
+            return response()->json(['message' => 'Your registration was rejected. Contact your admin for details.'], 403);
+        }
         if (! $driver->enabled) {
             return response()->json(['message' => 'This driver account is disabled.'], 403);
         }
