@@ -14,7 +14,7 @@ class FleetAccess
     {
         $user = $request->user();
         $allowed = $request->bearerToken() && match ($role) {
-            'admin' => $user instanceof User && $user->is_admin && $user->tokenCan('admin'),
+            'admin' => $user instanceof User && $user->is_admin && $user->admin_enabled && $user->tokenCan('admin'),
             'driver' => $user instanceof Driver && $user->enabled && $user->tokenCan('driver'),
             default => false,
         };

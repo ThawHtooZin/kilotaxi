@@ -8,10 +8,12 @@ import 'package:permission_handler/permission_handler.dart';
 import '../data/models.dart';
 import '../meter/meter_controller.dart';
 import '../services/backup_service.dart';
+import '../services/receipt_service.dart';
 import 'settings_forms.dart';
 import 'help_screen.dart';
-import 'trip_screen.dart';
 import 'ui.dart';
+
+final receiptService = ReceiptService();
 
 class SettingsScreen extends StatelessWidget {
   final MeterController controller;

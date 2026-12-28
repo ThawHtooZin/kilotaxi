@@ -58,7 +58,7 @@ class DriverToolsPage extends StatelessWidget {
         ];
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
+            constraints: const BoxConstraints(maxWidth: 720),
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [

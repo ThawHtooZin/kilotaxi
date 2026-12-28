@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
 import '../design/driver_map.dart';
@@ -9,10 +8,12 @@ import '../design/navigation.dart';
 import '../design/trace_map.dart';
 import '../design/extra_icon.dart';
 import '../meter/meter_controller.dart';
-import '../services/receipt_service.dart';
+import '../services/receipt_image.dart';
 import 'tools_page.dart';
 
 String money(int amount) => NumberFormat.decimalPattern('en_US').format(amount);
+String _clockMinute(int minute) =>
+    '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
 String durationText(int milliseconds) {
   final seconds = milliseconds ~/ 1000;
   final minutes = seconds ~/ 60;
@@ -411,6 +412,11 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                   : '${money(fare.perWaitMinute)} MMK / min',
             ),
             ('Round up to', '${money(fare.rounding)} MMK'),
+            for (final rule in fare.timeRules ?? <Json>[])
+              (
+                '${rule['name']} · ${_clockMinute(intValue(rule['start_minute']))}–${_clockMinute(intValue(rule['end_minute']))}',
+                '+${money(intValue(rule['amount']))} MMK',
+              ),
             if (breakdown != null) ...[
               (
                 'Distance charge',
@@ -421,6 +427,8 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                 '${money(intValue(breakdown['waiting_mmk']))} MMK',
               ),
               ('Extras', '${money(intValue(breakdown['extras_mmk']))} MMK'),
+              if (fare.timeRules != null)
+                ('Time charges', '${money(intValue(breakdown['time_mmk']))} MMK'),
               (
                 'Fare adjustment',
                 '${money(intValue(breakdown['adjustment_mmk']))} MMK',
@@ -555,86 +563,48 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                     ],
                   ),
                   const SizedBox(height: 5),
-                  const Row(
+                  Row(
                     children: [
-                      Expanded(
-                        child: KText(
-                          'TOTAL FARE',
-                          size: 10,
-                          spacing: 1.4,
-                          color: KiloColors.muted,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                      KText(
-                        'TOTAL TIME',
-                        size: 10,
-                        spacing: 1.2,
+                      const KText(
+                        'Total fare',
+                        size: 13,
                         color: KiloColors.muted,
-                        weight: FontWeight.w700,
+                      ),
+                      const SizedBox(width: 10),
+                      KText(
+                        '${money(total)} MMK',
+                        size: 24,
+                        color: KiloColors.amber,
+                        weight: FontWeight.w800,
+                        numeric: true,
                       ),
                     ],
                   ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Flexible(
-                        flex: 3,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: KText(
-                            money(total),
-                            size: 43,
-                            spacing: -1.5,
-                            color: KiloColors.amber,
-                            weight: FontWeight.w800,
-                            numeric: true,
-                          ),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.only(left: 7, bottom: 5),
-                        child: KText(
-                          'MMK',
-                          size: 14,
-                          color: KiloColors.muted,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      Flexible(
-                        flex: 2,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: KText(
-                            durationText(trip?.activeMs ?? 0),
-                            size: 22,
-                            color: KiloColors.text,
-                            weight: FontWeight.w700,
-                            numeric: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Container(height: 1, color: KiloColors.line),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
-                      _CompactMetric(
+                      _PrimaryMetric(
                         'Distance',
                         "${((trip?.distanceMeters ?? 0) / 1000).toStringAsFixed(2)} km",
                       ),
-                      _CompactMetric(
-                        'Waiting',
-                        durationText(trip?.waitingMs ?? 0),
+                      _PrimaryMetric('Speed', '$speed km/h'),
+                      _PrimaryMetric(
+                        'Total time',
+                        durationText(trip?.activeMs ?? 0),
                       ),
-                      _CompactMetric('Speed', '$speed km/h'),
                     ],
                   ),
+                  if (trip != null && trip.waitingMs > 0) ...[
+                    const SizedBox(height: 8),
+                    KText(
+                      'Waiting · ${durationText(trip.waitingMs)}',
+                      size: 13,
+                      color: KiloColors.muted,
+                      numeric: true,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -742,6 +712,50 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
           );
           return LayoutBuilder(
             builder: (context, constraints) {
+              if (constraints.maxWidth >= 720 && constraints.maxHeight >= 440) {
+                final panelWidth = (constraints.maxWidth * .36).clamp(
+                  310.0,
+                  430.0,
+                );
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1600),
+                    child: Column(
+                      children: [
+                        header,
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: map),
+                              SizedBox(
+                                width: panelWidth,
+                                child: LayoutBuilder(
+                                  builder: (context, panelConstraints) =>
+                                      SingleChildScrollView(
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight:
+                                                panelConstraints.maxHeight,
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [meter, footer],
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
+                  ),
+                );
+              }
               if (constraints.maxHeight < 500) {
                 return SingleChildScrollView(
                   child: Column(
@@ -796,9 +810,9 @@ class _StatusChip extends StatelessWidget {
   );
 }
 
-class _CompactMetric extends StatelessWidget {
+class _PrimaryMetric extends StatelessWidget {
   final String label, value;
-  const _CompactMetric(this.label, this.value);
+  const _PrimaryMetric(this.label, this.value);
   @override
   Widget build(BuildContext context) => Expanded(
     child: Column(
@@ -806,7 +820,7 @@ class _CompactMetric extends StatelessWidget {
       children: [
         KText(
           label,
-          size: 11,
+          size: 13,
           color: KiloColors.muted,
           weight: FontWeight.w600,
         ),
@@ -814,7 +828,7 @@ class _CompactMetric extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: KText(value, size: 16, weight: FontWeight.w700, numeric: true),
+          child: KText(value, size: 26, weight: FontWeight.w800, numeric: true),
         ),
       ],
     ),
@@ -910,6 +924,28 @@ class _HistoryPageState extends State<HistoryPage> {
   DateTimeRange? range;
   MeterController get controller => widget.controller;
 
+  Future<void> selectDates() async {
+    final result = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      initialDateRange: range,
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: KiloColors.amber,
+            onPrimary: KiloColors.ink,
+            secondary: KiloColors.amber,
+            surface: KiloColors.surface,
+            onSurface: KiloColors.text,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (result != null && mounted) setState(() => range = result);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -968,10 +1004,10 @@ class _HistoryPageState extends State<HistoryPage> {
           return matchesStatus &&
               matchesDate &&
               search.contains(query.trim().toLowerCase());
-        }).toList();
+        }).toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
+            constraints: const BoxConstraints(maxWidth: 800),
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [
@@ -1042,43 +1078,53 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 const SizedBox(height: 18),
                 TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Search trips',
-                    prefixIcon: Icon(Icons.search),
+                  style: const TextStyle(color: KiloColors.text),
+                  cursorColor: KiloColors.amber,
+                  decoration: InputDecoration(
+                    hintText: 'Search trips',
+                    hintStyle: const TextStyle(color: KiloColors.muted),
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: KiloColors.muted,
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: 'Select dates',
+                      onPressed: selectDates,
+                      icon: const Icon(
+                        Icons.calendar_month_outlined,
+                        color: KiloColors.amber,
+                      ),
+                    ),
+                    filled: true,
+                    fillColor: KiloColors.surface,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: const BorderSide(color: KiloColors.line),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: const BorderSide(color: KiloColors.amber),
+                    ),
                   ),
                   onChanged: (value) => setState(() => query = value),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.date_range),
-                        label: Text(
-                          range == null
-                              ? 'All dates'
-                              : '${DateFormat('dd MMM').format(range!.start)} – ${DateFormat('dd MMM').format(range!.end)}',
-                        ),
-                        onPressed: () async {
-                          final result = await showDateRangePicker(
-                            context: context,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime.now(),
-                            initialDateRange: range,
-                          );
-                          if (result != null && mounted) {
-                            setState(() => range = result);
-                          }
-                        },
+                if (range != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => range = null),
+                      icon: const Icon(
+                        Icons.close,
+                        color: KiloColors.amber,
+                        size: 16,
+                      ),
+                      label: KText(
+                        '${DateFormat('dd MMM yyyy').format(range!.start)} – ${DateFormat('dd MMM yyyy').format(range!.end)}',
+                        color: KiloColors.amber,
+                        size: 13,
                       ),
                     ),
-                    if (range != null)
-                      IconButton(
-                        onPressed: () => setState(() => range = null),
-                        icon: const Icon(Icons.close),
-                      ),
-                  ],
-                ),
+                  ),
                 KText(
                   '${trips.length} trips · ${money(trips.where((t) => t.status == TripStatus.completed).fold<int>(0, (n, t) => n + t.total))} MMK',
                   color: KiloColors.muted,
@@ -1097,9 +1143,26 @@ class _HistoryPageState extends State<HistoryPage> {
                     color: KiloColors.muted,
                     size: 16,
                   ),
-                for (final trip in trips) ...[
+                for (var index = 0; index < trips.length; index++) ...[
+                  if (index == 0 ||
+                      !DateUtils.isSameDay(
+                        trips[index - 1].startedAt.toLocal(),
+                        trips[index].startedAt.toLocal(),
+                      )) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 10),
+                      child: KText(
+                        DateFormat(
+                          'EEEE, dd MMM yyyy',
+                        ).format(trips[index].startedAt.toLocal()),
+                        color: KiloColors.muted,
+                        size: 14,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                   KTap(
-                    onTap: () => open(context, trip),
+                    onTap: () => open(context, trips[index]),
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -1118,21 +1181,21 @@ class _HistoryPageState extends State<HistoryPage> {
                                 KText(
                                   DateFormat(
                                     'dd MMM yyyy · HH:mm',
-                                  ).format(trip.startedAt.toLocal()),
+                                  ).format(trips[index].startedAt.toLocal()),
                                   weight: FontWeight.w700,
                                 ),
                                 const SizedBox(height: 4),
                                 KText(
-                                  '${(trip.distanceMeters / 1000).toStringAsFixed(2)} km · ${trip.status == TripStatus.cancelled ? 'Cancelled' : 'Completed'}',
+                                  '${(trips[index].distanceMeters / 1000).toStringAsFixed(2)} km · ${trips[index].status == TripStatus.cancelled ? 'Cancelled' : 'Completed'}',
                                   size: 13,
                                   color: KiloColors.muted,
                                 ),
                               ],
                             ),
                           ),
-                          if (trip.status == TripStatus.completed)
+                          if (trips[index].status == TripStatus.completed)
                             KText(
-                              '${money(trip.total)} MMK',
+                              '${money(trips[index].total)} MMK',
                               color: KiloColors.amber,
                               weight: FontWeight.w700,
                               size: 14,
@@ -1170,12 +1233,14 @@ class TripSummaryPage extends StatelessWidget {
       'Distance': b['distance_mmk'] as int,
       'Waiting': b['waiting_mmk'] as int,
       'Extras': b['extras_mmk'] as int,
-      'Fare adjustment': b['adjustment_mmk'] as int,
+      if ((b['adjustment_mmk'] as int) > 0)
+        (trip.fare.usesWaitingBlocks ? 'Rounding' : 'Rounding or minimum fare'):
+            b['adjustment_mmk'] as int,
     };
     return KPage(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
+          constraints: const BoxConstraints(maxWidth: 760),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(22),
             child: Column(
@@ -1271,57 +1336,46 @@ class TripSummaryPage extends StatelessWidget {
                   attributionUrl: controller.tileAttributionUrl,
                 ),
                 const SizedBox(height: 18),
-                if (trip.status == TripStatus.completed) ...[
-                  KButton(
-                    'Share receipt',
-                    icon: KSymbol.arrow,
-                    onTap: () async {
-                      final text = ReceiptService().text(
-                        trip,
-                        controller.settings,
-                      );
-                      await SharePlus.instance.share(ShareParams(text: text));
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  KButton(
-                    'Print receipt',
-                    icon: KSymbol.check,
-                    color: KiloColors.raised,
-                    foreground: KiloColors.text,
-                    onTap: () async {
-                      try {
-                        final service = ReceiptService();
-                        await service.printText(
-                          service.text(trip, controller.settings),
-                          controller.settings,
-                        );
-                      } catch (error) {
-                        if (context.mounted) {
-                          await showDialog<void>(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              content: Text(error.toString()),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('Close'),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (completed)
-                  KButton(
-                    'Done',
-                    icon: KSymbol.check,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
+                Row(
+                  children: [
+                    if (trip.status == TripStatus.completed) ...[
+                      Expanded(
+                        child: KButton(
+                          'Share receipt',
+                          color: KiloColors.raised,
+                          foreground: KiloColors.text,
+                          onTap: () async {
+                            try {
+                              await shareTripReceipt(
+                                context,
+                                trip,
+                                controller.settings,
+                              );
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Could not share the receipt. Please try again.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: KButton(
+                        'Done',
+                        icon: KSymbol.check,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

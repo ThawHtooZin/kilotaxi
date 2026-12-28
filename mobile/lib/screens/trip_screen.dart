@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 import '../data/models.dart';
 import '../meter/meter_controller.dart';
-import '../services/receipt_service.dart';
+import '../services/receipt_image.dart';
 import 'route_map.dart';
 import 'ui.dart';
-
-final receiptService = ReceiptService();
 
 class TripScreen extends StatelessWidget {
   final MeterController controller;
@@ -19,33 +16,6 @@ class TripScreen extends StatelessWidget {
     required this.trip,
     this.allowDelete = false,
   });
-
-  Future<bool> _preview(BuildContext context, {bool allowPrint = true}) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Receipt preview'),
-            content: SingleChildScrollView(
-              child: SelectableText(
-                receiptService.text(trip, controller.settings),
-                style: const TextStyle(fontFamily: 'monospace'),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Close'),
-              ),
-              if (allowPrint)
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(tr(controller, 'Print receipt')),
-                ),
-            ],
-          ),
-        ) ??
-        false;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +108,11 @@ class TripScreen extends StatelessWidget {
                       ),
                     if ((amounts['adjustment_mmk'] as int) > 0)
                       InfoRow(
-                        t('Fare adjustment'),
+                        t(
+                          trip.fare.usesWaitingBlocks
+                              ? 'Rounding'
+                              : 'Rounding or minimum fare',
+                        ),
                         '${mmk(amounts['adjustment_mmk'] as int)} MMK',
                       ),
                   ],
@@ -151,40 +125,30 @@ class TripScreen extends StatelessWidget {
           const SizedBox(height: 8),
           RouteMap(points: trip.points),
           const SizedBox(height: 16),
-          if (trip.status != TripStatus.cancelled) ...[
-            FilledButton.icon(
-              icon: const Icon(Icons.share),
-              label: Text(t('Share receipt')),
-              onPressed: () => runAction(context, () async {
-                await SharePlus.instance.share(
-                  ShareParams(
-                    text: receiptService.text(trip, controller.settings),
+          Row(
+            children: [
+              if (trip.status != TripStatus.cancelled) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.share),
+                    label: Text(t('Share receipt')),
+                    onPressed: () => runAction(
+                      context,
+                      () =>
+                          shareTripReceipt(context, trip, controller.settings),
+                    ),
                   ),
-                );
-              }),
-            ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.print_outlined),
-              label: Text(t('Print receipt')),
-              onPressed: () => runAction(context, () async {
-                if (!await _preview(context)) return;
-                await receiptService.printText(
-                  receiptService.text(trip, controller.settings),
-                  controller.settings,
-                );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Receipt sent to printer.')),
-                  );
-                }
-              }),
-            ),
-            TextButton.icon(
-              onPressed: () => _preview(context, allowPrint: false),
-              icon: const Icon(Icons.visibility_outlined),
-              label: const Text('Receipt preview'),
-            ),
-          ],
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(t('Done')),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\AdminFleetController;
+use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\DriverFleetController;
 use App\Http\Controllers\FleetAuthController;
+use App\Http\Controllers\FareTimeRuleController;
 use App\Http\Controllers\FleetToolsController;
 use App\Http\Controllers\TripRouteController;
 use App\Http\Middleware\FleetAccess;
@@ -14,10 +16,15 @@ Route::prefix('v1')->group(function () {
     Route::get('/contact', [DriverFleetController::class, 'contact']);
     Route::post('/admin/login', [FleetAuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('/driver/login', [FleetAuthController::class, 'driverLogin'])->middleware('throttle:10,1');
+    Route::post('/driver/register', [FleetAuthController::class, 'registerDriver'])->middleware('throttle:5,1');
 
     Route::prefix('admin')->middleware(['auth:sanctum', FleetAccess::class.':admin'])->group(function () {
         Route::get('/me', [FleetAuthController::class, 'adminProfile']);
         Route::post('/logout', [FleetAuthController::class, 'logout']);
+        Route::get('/accounts', [AdminAccountController::class, 'index']);
+        Route::post('/accounts', [AdminAccountController::class, 'store']);
+        Route::patch('/accounts/{admin}', [AdminAccountController::class, 'update']);
+        Route::delete('/accounts/{admin}', [AdminAccountController::class, 'destroy']);
         Route::get('/overview', [AdminFleetController::class, 'overview']);
         Route::get('/drivers', [AdminFleetController::class, 'drivers']);
         Route::post('/drivers', [AdminFleetController::class, 'createDriver']);
@@ -30,6 +37,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/fares', [AdminFleetController::class, 'fares']);
         Route::post('/fares', [AdminFleetController::class, 'createFare']);
         Route::patch('/fares/{fare}', [AdminFleetController::class, 'updateFare']);
+        Route::get('/fare-time-rules', [FareTimeRuleController::class, 'index']);
+        Route::post('/fare-time-rules', [FareTimeRuleController::class, 'store']);
+        Route::patch('/fare-time-rules/{rule}', [FareTimeRuleController::class, 'update']);
+        Route::delete('/fare-time-rules/{rule}', [FareTimeRuleController::class, 'destroy']);
         Route::get('/extra-charges', [AdminFleetController::class, 'extraCharges']);
         Route::post('/extra-charges', [AdminFleetController::class, 'createExtraCharge']);
         Route::patch('/extra-charges/{charge}', [AdminFleetController::class, 'updateExtraCharge'])->whereNumber('charge');

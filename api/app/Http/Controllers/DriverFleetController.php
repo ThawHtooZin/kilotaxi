@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Driver;
 use App\Models\FarePreset;
+use App\Models\FareTimeRule;
 use App\Models\FleetSetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -39,15 +40,19 @@ class DriverFleetController extends Controller
 
     public function config(Request $request): JsonResponse
     {
-        if (! in_array($request->header('X-Fare-Model'), ['blocks-v1', 'areas-v1'], true)) {
+        if (! in_array($request->header('X-Fare-Model'), ['blocks-v1', 'areas-v1', 'schedules-v1'], true)) {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
-        return response()->json($this->driverConfig($request->user(), $request->header('X-Fare-Model') === 'areas-v1'));
+        $model = $request->header('X-Fare-Model');
+        return response()->json($this->driverConfig($request->user(), $model !== 'blocks-v1', $model === 'schedules-v1'));
     }
 
-    public function driverConfig(Driver $driver, bool $areas = false): array
+    public function driverConfig(Driver $driver, bool $areas = false, bool $schedules = false): array
     {
+        $timeRules = FareTimeRule::where('enabled', true)->orderBy('id')
+            ->get(['name', 'start_minute', 'end_minute', 'amount'])->toArray();
+        abort_if(! $schedules && count($timeRules) > 0, 426, 'Update Kilo Taxi to use automatic time fares.');
         $settings = FleetSetting::findOrFail(1);
         $fares = FarePreset::orderByRaw('case when id = ? then 0 else 1 end', [$settings->default_fare_id])
             ->orderBy('name')->get();
@@ -70,6 +75,9 @@ class DriverFleetController extends Controller
                     'name', 'base_fare', 'included_meters', 'per_km',
                     'waiting_block_minutes', 'waiting_block_amount', 'rounding', 'area',
                 ]);
+                if ($schedules) {
+                    $rates['time_rules'] = $timeRules;
+                }
                 $authorizations[$preset->id] = Crypt::encryptString(json_encode([
                     'driver_id' => $driver->id, 'fare' => $rates, 'charges' => $authorizedCharges,
                     'commission_mmk' => (int) $settings->commission_mmk,
@@ -102,7 +110,8 @@ class DriverFleetController extends Controller
             'active_seconds' => ['required', 'integer', 'min:0', 'max:10000000'],
             'waiting_seconds' => ['required', 'integer', 'min:0', 'lte:active_seconds'],
             'total_mmk' => ['required', 'integer', 'min:0', 'max:100000000000'],
-            'breakdown' => ['required', 'array:base_mmk,distance_mmk,waiting_mmk,extras_mmk,adjustment_mmk'],
+            'breakdown' => ['required', 'array:base_mmk,distance_mmk,waiting_mmk,extras_mmk,adjustment_mmk,time_mmk'],
+            'breakdown.time_mmk' => ['sometimes', 'integer', 'min:0'],
             'breakdown.base_mmk' => ['required', 'integer', 'min:0'],
             'breakdown.distance_mmk' => ['required', 'integer', 'min:0'],
             'breakdown.waiting_mmk' => ['required', 'integer', 'min:0'],
@@ -112,7 +121,13 @@ class DriverFleetController extends Controller
             'extras.*' => ['array:label,amount'],
             'extras.*.label' => ['required', 'string', 'max:100'],
             'extras.*.amount' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,rounding,area'],
+            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,rounding,area,time_rules'],
+            'fare_snapshot.time_rules' => ['sometimes', 'array'],
+            'fare_snapshot.time_rules.*' => ['array:name,start_minute,end_minute,amount'],
+            'fare_snapshot.time_rules.*.name' => ['required', 'string', 'max:100'],
+            'fare_snapshot.time_rules.*.start_minute' => ['required', 'integer', 'between:0,1439'],
+            'fare_snapshot.time_rules.*.end_minute' => ['required', 'integer', 'between:0,1439'],
+            'fare_snapshot.time_rules.*.amount' => ['required', 'integer', 'min:1'],
             'fare_snapshot.area' => ['sometimes', 'string', 'in:city,outside'],
             'fare_snapshot.name' => ['required', 'string', 'max:100'],
             'fare_snapshot.base_fare' => ['required', 'integer', 'min:0'],
@@ -189,6 +204,9 @@ class DriverFleetController extends Controller
         if (($authorization['driver_id'] ?? null) !== $driverId || $fare != $data['fare_snapshot']) {
             throw ValidationException::withMessages(['fare_authorization' => 'The fare does not match the authorized preset.']);
         }
+        if (! array_key_exists('time_rules', $fare) && FareTimeRule::where('enabled', true)->exists()) {
+            throw ValidationException::withMessages(['fare_authorization' => 'Update Kilo Taxi to use automatic time fares.']);
+        }
         foreach ($data['extras'] as $extra) {
             if (! in_array($extra, $authorization['charges'] ?? [])) {
                 throw ValidationException::withMessages(['extras' => 'An extra charge is not authorized.']);
@@ -202,13 +220,26 @@ class DriverFleetController extends Controller
             ? intdiv((int) $data['waiting_seconds'], (int) $fare['waiting_block_minutes'] * 60) * (int) $fare['waiting_block_amount']
             : (int) round($data['waiting_seconds'] * $fare['per_wait_minute'] / 60);
         $extras = array_sum(array_column($data['extras'], 'amount'));
-        $subtotal = $base + $distance + $waiting + $extras;
+        $time = 0;
+        if (array_key_exists('time_rules', $fare)) {
+            $start = CarbonImmutable::parse($data['started_at'])->timestamp;
+            $end = CarbonImmutable::parse($data['ended_at'])->timestamp;
+            foreach ($fare['time_rules'] as $rule) {
+                if (FareTimeRule::applies($rule, $start, $end)) {
+                    $time += $rule['amount'];
+                }
+            }
+        }
+        $subtotal = $base + $distance + $waiting + $extras + $time;
         $amount = $usesWaitingBlocks ? $subtotal : max($subtotal, $fare['minimum_fare'] ?? 0);
         $total = intdiv($amount + $fare['rounding'] - 1, $fare['rounding']) * $fare['rounding'];
         $expected = [
             'base_mmk' => $base, 'distance_mmk' => $distance, 'waiting_mmk' => $waiting,
             'extras_mmk' => $extras, 'adjustment_mmk' => $total - $subtotal,
         ];
+        if (array_key_exists('time_rules', $fare)) {
+            $expected['time_mmk'] = $time;
+        }
         if ($expected != $data['breakdown'] || $total !== (int) $data['total_mmk']) {
             throw ValidationException::withMessages(['total_mmk' => 'The fare breakdown does not match the authorized rates.']);
         }

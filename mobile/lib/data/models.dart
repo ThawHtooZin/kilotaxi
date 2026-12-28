@@ -10,6 +10,7 @@ class FareConfig {
   final int id;
   final String name;
   final String? area;
+  final List<Json>? timeRules;
   final int baseFare;
   final int includedMeters;
   final int perKm;
@@ -25,6 +26,7 @@ class FareConfig {
     this.id = 0,
     this.name = 'Default',
     this.area,
+    this.timeRules,
     this.baseFare = 1500,
     this.includedMeters = 0,
     this.perKm = 700,
@@ -42,6 +44,9 @@ class FareConfig {
       id: intValue(json['id']),
       name: json['name'] as String? ?? 'Default',
       area: json['area'] as String?,
+      timeRules: (json['time_rules'] as List?)
+          ?.map((rule) => Map<String, dynamic>.from(rule as Map))
+          .toList(),
       baseFare: intValue(json['base_fare'], 1500),
       includedMeters: intValue(json['included_meters'], blocks ? 0 : 1000),
       perKm: intValue(json['per_km'], 700),
@@ -66,6 +71,7 @@ class FareConfig {
   Json get snapshot => {
     'name': name,
     if (area != null) 'area': area,
+    if (timeRules != null) 'time_rules': timeRules,
     'base_fare': baseFare,
     'included_meters': includedMeters,
     'per_km': perKm,
@@ -174,7 +180,8 @@ class TripRecord {
       0,
       (sum, item) => sum + intValue(item['amount']),
     );
-    final subtotal = base + distance + waiting + extra;
+    final time = timeCharge;
+    final subtotal = base + distance + waiting + extra + time;
     final minimum = fare.usesWaitingBlocks
         ? subtotal
         : math.max(subtotal, fare.minimumFare ?? 0);
@@ -185,8 +192,29 @@ class TripRecord {
       'distance_mmk': distance,
       'waiting_mmk': waiting,
       'extras_mmk': extra,
+      if (fare.timeRules != null) 'time_mmk': time,
       'adjustment_mmk': total - subtotal,
     };
+  }
+
+  int get timeCharge {
+    final rules = fare.timeRules;
+    if (rules == null) return 0;
+    final start = startedAt.millisecondsSinceEpoch ~/ 1000 + 23400;
+    final end = (endedAt ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 + 23400;
+    final day = (start ~/ 86400) * 86400;
+    var amount = 0;
+    for (final rule in rules) {
+      final from = intValue(rule['start_minute']);
+      final to = intValue(rule['end_minute']);
+      var window = day + from * 60;
+      if (window > start) window -= 86400;
+      final length = ((to - from + 1440) % 1440) * 60;
+      if (start < window + length || end >= window + 86400) {
+        amount += intValue(rule['amount']);
+      }
+    }
+    return amount;
   }
 
   int get total =>

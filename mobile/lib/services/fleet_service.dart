@@ -53,8 +53,12 @@ class FleetService {
   Future<Json> _withFareModel(
     Future<http.Response> Function(String model) request,
   ) async {
-    var model = 'areas-v1';
+    var model = 'schedules-v1';
     var response = await request(model);
+    if (response.statusCode == 426) {
+      model = 'areas-v1';
+      response = await request(model);
+    }
     if (response.statusCode == 426) {
       model = 'blocks-v1';
       response = await request(model);
@@ -92,6 +96,35 @@ class FleetService {
           )
           .timeout(const Duration(seconds: 12)),
     );
+  }
+
+  Future<void> register(
+    String base, {
+    required String name,
+    required String phone,
+    required String password,
+    required String confirmation,
+    String? vehicleModel,
+    String? registration,
+  }) async {
+    final response = await http
+        .post(
+          _uri(base, '/driver/register'),
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'name': name,
+            'phone': phone,
+            'password': password,
+            'password_confirmation': confirmation,
+            'vehicle_model': vehicleModel,
+            'registration': registration,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    await _decode(response);
   }
 
   Future<void> logout(String base, String credential) async {

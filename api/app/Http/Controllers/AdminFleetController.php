@@ -81,6 +81,9 @@ class AdminFleetController extends Controller
     public function updateDriver(Request $request, Driver $driver): JsonResponse
     {
         $data = $request->validate($this->driverRules($driver, true));
+        if (($data['enabled'] ?? false) && $driver->registration_pending) {
+            $data['registration_pending'] = false;
+        }
         if (array_key_exists('name', $data) && blank($data['name'])) {
             $data['name'] = $data['phone'] ?? $driver->phone ?? $driver->name;
         }
