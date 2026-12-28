@@ -7,7 +7,7 @@ export default function TripDetail({ trip, onClose }) {
   const route = useFleetResource('/admin/trips/' + trip.id + '/route')
   const rows = [
     ['Status', trip.status === 'cancelled' ? 'Cancelled' : 'Completed'],
-    ['Driver', trip.driver?.name || '—'], ['Vehicle', trip.driver?.registration || '—'],
+    ['Driver', trip.driver?.name || trip.driver_name || '—'], ['Vehicle', trip.driver?.registration || trip.driver_registration || '—'],
     ['Started', dateTime(trip.started_at)], ['Ended', dateTime(trip.ended_at)],
     ['Distance', km(trip.distance_m) + ' km'], ['Active time', Math.round(trip.active_seconds / 60) + ' min'],
     ['Waiting time', Math.round(trip.waiting_seconds / 60) + ' min'],

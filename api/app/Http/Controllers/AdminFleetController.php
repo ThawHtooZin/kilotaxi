@@ -44,7 +44,7 @@ class AdminFleetController extends Controller
                 'driver_count' => Driver::count(),
             ],
             'daily' => $daily,
-            'recent_trips' => (clone $query)->with('driver:id,name,registration')->latest('ended_at')->limit(6)->get(),
+            'recent_trips' => (clone $query)->with('driver:id,name,registration,archived_registration')->latest('ended_at')->limit(6)->get(),
         ]);
     }
 
@@ -64,7 +64,9 @@ class AdminFleetController extends Controller
 
     public function createDriver(Request $request): JsonResponse
     {
-        $data = $request->validate([...$this->driverRules(), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]]);
+        $data = $request->validate([...$this->driverRules(), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]], [
+            'registration.unique' => 'This vehicle registration is already assigned to another driver. Check the driver directory, including rejected registrations.',
+        ]);
         unset($data['profile_photo']);
         $data['name'] = trim($data['name'] ?? '') ?: $data['phone'];
         $data['login_phone'] = Driver::normalizePhone($data['phone']);
@@ -96,7 +98,9 @@ class AdminFleetController extends Controller
 
     public function updateDriver(Request $request, Driver $driver): JsonResponse
     {
-        $data = $request->validate([...$this->driverRules($driver, true), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]]);
+        $data = $request->validate([...$this->driverRules($driver, true), 'profile_photo' => ['sometimes', ...DriverPhotoController::rules()]], [
+            'registration.unique' => 'This vehicle registration is already assigned to another driver. Check the driver directory, including rejected registrations.',
+        ]);
         unset($data['profile_photo']);
         if ($data['enabled'] ?? false) {
             $data['registration_rejected_at'] = null;
@@ -168,13 +172,27 @@ class AdminFleetController extends Controller
 
     public function deleteDriver(Driver $driver): JsonResponse
     {
-        DB::transaction(function () use ($driver) {
+        $photo = DB::transaction(function () use ($driver) {
+            $driver = Driver::whereKey($driver->id)->lockForUpdate()->firstOrFail();
+            $snapshot = [
+                'driver_name' => $driver->name,
+                'driver_registration' => $driver->registration,
+            ];
+            DB::table('trips')->where('driver_id', $driver->id)->update($snapshot);
+            DB::table('wallet_entries')->where('driver_id', $driver->id)->update($snapshot);
+            DB::table('announcement_reads')->where('driver_id', $driver->id)->delete();
             $driver->tokens()->delete();
-            $driver->update(['login_phone' => null, 'password' => null, 'enabled' => false]);
-            $driver->delete();
-        });
+            $driver->wallet()->delete();
+            $photo = $driver->profile_photo_path;
+            $driver->forceDelete();
 
-        return response()->json(['message' => 'Driver deleted. Trip history is retained.']);
+            return $photo;
+        });
+        if ($photo) {
+            Storage::disk('local')->delete($photo);
+        }
+
+        return response()->json(['message' => 'Driver account permanently deleted. Trip and financial history are retained.']);
     }
 
     public function extraCharges(): JsonResponse
@@ -218,12 +236,15 @@ class AdminFleetController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
         $search = $data['search'] ?? '';
-        $trips = Trip::query()->with('driver:id,name,registration')
+        $trips = Trip::query()->with('driver:id,name,registration,archived_registration')
             ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($data['from'] ?? null, fn ($query, $date) => $query->where('ended_at', '>=', CarbonImmutable::parse($date, 'Asia/Yangon')->utc()))
             ->when($data['to'] ?? null, fn ($query, $date) => $query->where('ended_at', '<', CarbonImmutable::parse($date, 'Asia/Yangon')->addDay()->utc()))
-            ->when($search !== '', fn ($query) => $query->whereHas('driver', function ($query) use ($search) {
-                $query->where('name', 'like', "%$search%")->orWhere('registration', 'like', "%$search%");
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
+                $query->whereHas('driver', function ($query) use ($search) {
+                    $query->where('name', 'like', "%$search%")->orWhere('registration', 'like', "%$search%");
+                })->orWhere('driver_name', 'like', "%$search%")
+                    ->orWhere('driver_registration', 'like', "%$search%");
             }))
             ->latest('ended_at')->paginate(20);
 
@@ -232,7 +253,7 @@ class AdminFleetController extends Controller
 
     public function trip(Trip $trip): JsonResponse
     {
-        return response()->json($trip->load('driver:id,name,registration')->makeVisible('route_points'));
+        return response()->json($trip->load('driver:id,name,registration,archived_registration')->makeVisible('route_points'));
     }
 
     public function fares(): JsonResponse

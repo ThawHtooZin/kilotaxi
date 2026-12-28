@@ -132,7 +132,7 @@ class DriverMobileFlowTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $this->deleteJson('/api/v1/admin/drivers/'.$driver['id'], [], $headers)->assertOk();
-        $this->assertSoftDeleted('drivers', ['id' => $driver['id']]);
+        $this->assertDatabaseMissing('drivers', ['id' => $driver['id']]);
     }
 
     public function test_a_trip_with_a_route_is_stored_once(): void
@@ -190,7 +190,7 @@ class DriverMobileFlowTest extends TestCase
 
         $this->deleteJson('/api/v1/admin/drivers/'.$driver['id'], [], $adminHeaders)->assertOk();
         $this->getJson('/api/v1/admin/trips/'.$id, $adminHeaders)
-            ->assertOk()->assertJsonPath('driver.name', 'Test Driver');
+            ->assertOk()->assertJsonPath('driver', null)->assertJsonPath('driver_name', 'Test Driver');
     }
 
     public function test_distance_and_completed_waiting_blocks_are_verified(): void

@@ -21,6 +21,8 @@ class FleetAuthController extends Controller
             'vehicle_model' => ['nullable', 'string', 'max:255'],
             'registration' => ['nullable', 'string', 'max:40', Rule::unique('drivers')],
             'profile_photo' => DriverPhotoController::rules(),
+        ], [
+            'registration.unique' => 'This vehicle registration is already in use. Contact your admin to check existing or rejected registrations.',
         ]);
         $phone = Driver::normalizePhone($data['phone']);
         validator(['phone' => $phone], [

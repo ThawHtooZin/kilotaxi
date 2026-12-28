@@ -196,7 +196,7 @@ export default function Drivers() {
   }
   async function remove(driver) {
     if (!session) return
-    if (!window.confirm('Delete this driver account? Completed trips will be retained.')) return
+    if (!window.confirm('Permanently delete this driver account and profile photo? Trip and financial records will be retained. This cannot be undone.')) return
     try {
       await mutate('/admin/drivers/' + driver.id, 'DELETE')
       setActionError('')
