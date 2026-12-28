@@ -87,7 +87,9 @@ class DriverFleetController extends Controller
 
         return [
             'driver' => $driver->only(['id', 'name', 'phone', 'vehicle_model', 'registration']),
-            'fares' => $fares,
+            'fares' => $schedules
+                ? $fares->map(fn ($preset) => [...$preset->toArray(), 'time_rules' => $timeRules])
+                : $fares,
             'extra_charges' => $charges,
             'default_fare_id' => $fare->id,
             'fare_authorization' => Crypt::encryptString(json_encode([

@@ -201,7 +201,8 @@ class TripRecord {
     final rules = fare.timeRules;
     if (rules == null) return 0;
     final start = startedAt.millisecondsSinceEpoch ~/ 1000 + 23400;
-    final end = (endedAt ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 + 23400;
+    final end =
+        (endedAt ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000 + 23400;
     final day = (start ~/ 86400) * 86400;
     var amount = 0;
     for (final rule in rules) {

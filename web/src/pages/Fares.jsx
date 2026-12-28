@@ -4,6 +4,7 @@ import { useFleet, useFleetResource } from '../lib/FleetContext'
 import { Notice, PageHeading } from '../components/PageParts'
 import Modal from '../components/Modal'
 import { money } from '../components/TripTable'
+import FareTimeRules from './FareTimeRules'
 
 const fields = [
   ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'], ['included_meters', 'Included distance (m)'],
@@ -161,6 +162,7 @@ export default function Fares() {
       <div className="mt-5 flex flex-wrap gap-2"><button className="button" onClick={() => edit(fare)}><Pencil size={15} /> Edit</button>
         {settings.data?.default_fare_id !== fare.id && <button className="button" onClick={() => setDefault(fare.id)}>Set default</button>}</div>
     </article>)}</div>
+    <FareTimeRules />
     <ExtraCharges />
     {editing && <FareForm fare={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSave={save} />}
   </>

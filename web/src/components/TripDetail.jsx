@@ -17,6 +17,7 @@ export default function TripDetail({ trip, onClose }) {
     ['Distance charge', money(trip.breakdown?.distance_mmk) + ' MMK'],
     ['Waiting charge', money(trip.breakdown?.waiting_mmk) + ' MMK'],
     ['Extra charges', money(trip.breakdown?.extras_mmk) + ' MMK'],
+    ...(trip.breakdown?.time_mmk ? [['Time charges', money(trip.breakdown.time_mmk) + ' MMK']] : []),
     ]),
   ]
   return <Modal title="Trip details" subtitle={trip.status === 'cancelled' ? 'Cancelled journey' : 'Submitted journey record'} onClose={onClose}>

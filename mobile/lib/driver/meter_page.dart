@@ -428,7 +428,10 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
               ),
               ('Extras', '${money(intValue(breakdown['extras_mmk']))} MMK'),
               if (fare.timeRules != null)
-                ('Time charges', '${money(intValue(breakdown['time_mmk']))} MMK'),
+                (
+                  'Time charges',
+                  '${money(intValue(breakdown['time_mmk']))} MMK',
+                ),
               (
                 'Fare adjustment',
                 '${money(intValue(breakdown['adjustment_mmk']))} MMK',
@@ -1233,6 +1236,7 @@ class TripSummaryPage extends StatelessWidget {
       'Distance': b['distance_mmk'] as int,
       'Waiting': b['waiting_mmk'] as int,
       'Extras': b['extras_mmk'] as int,
+      if (intValue(b['time_mmk']) > 0) 'Time charges': intValue(b['time_mmk']),
       if ((b['adjustment_mmk'] as int) > 0)
         (trip.fare.usesWaitingBlocks ? 'Rounding' : 'Rounding or minimum fare'):
             b['adjustment_mmk'] as int,

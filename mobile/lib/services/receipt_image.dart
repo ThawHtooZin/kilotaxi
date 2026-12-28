@@ -24,6 +24,8 @@ Future<void> shareTripReceipt(
     ('Base fare', mmk(intValue(amounts['base_mmk']))),
     ('Distance charge', mmk(intValue(amounts['distance_mmk']))),
     ('Waiting charge', mmk(intValue(amounts['waiting_mmk']))),
+    if (intValue(amounts['time_mmk']) > 0)
+      ('Time charges', mmk(intValue(amounts['time_mmk']))),
     for (final extra in trip.extras)
       (extra['label'] as String, mmk(intValue(extra['amount']))),
     if (intValue(amounts['adjustment_mmk']) > 0)

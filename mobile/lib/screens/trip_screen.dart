@@ -106,6 +106,11 @@ class TripScreen extends StatelessWidget {
                         extra['label'] as String,
                         '${mmk(intValue(extra['amount']))} MMK',
                       ),
+                    if (intValue(amounts['time_mmk']) > 0)
+                      InfoRow(
+                        'Time charges',
+                        '${mmk(intValue(amounts['time_mmk']))} MMK',
+                      ),
                     if ((amounts['adjustment_mmk'] as int) > 0)
                       InfoRow(
                         t(
