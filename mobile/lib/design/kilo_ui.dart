@@ -379,7 +379,14 @@ void paintKiloLogo(Canvas canvas, Rect bounds) {
 
 class KBrand extends StatelessWidget {
   final bool compact;
-  const KBrand({super.key, this.compact = false});
+  final double? logoSize;
+  final double textSize;
+  const KBrand({
+    super.key,
+    this.compact = false,
+    this.logoSize,
+    this.textSize = 18,
+  });
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
@@ -387,19 +394,19 @@ class KBrand extends StatelessWidget {
       ClipOval(
         child: Image.asset(
           'assets/branding/brother_kilo.jpg',
-          width: compact ? 46 : 56,
-          height: compact ? 46 : 56,
+          width: logoSize ?? (compact ? 46 : 56),
+          height: logoSize ?? (compact ? 46 : 56),
           fit: BoxFit.cover,
         ),
       ),
       const SizedBox(width: 11),
-      const Flexible(
+      Flexible(
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: KText(
             '528 BROTHER KILO',
-            size: 18,
+            size: textSize,
             weight: FontWeight.w800,
             spacing: .8,
           ),

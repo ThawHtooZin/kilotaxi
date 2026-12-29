@@ -301,19 +301,13 @@ class _LoginPageState extends State<LoginPage> {
                 ],
               ),
               const SizedBox(height: 32),
-              const KBrand(compact: true),
+              const KBrand(logoSize: 72, textSize: 24),
               const SizedBox(height: 25),
               const KText(
-                'Driver sign in',
+                'Driver login',
                 size: 34,
                 weight: FontWeight.w800,
                 spacing: -.8,
-              ),
-              const SizedBox(height: 8),
-              const KText(
-                'Use the phone number and password provided by your admin.',
-                size: 16,
-                color: KiloColors.muted,
               ),
               const SizedBox(height: 28),
               KField(

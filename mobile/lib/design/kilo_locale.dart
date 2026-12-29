@@ -25,6 +25,7 @@ class KiloLocale extends InheritedWidget {
     'Sign in to use the taxi meter': 'မီတာသုံးရန် ဝင်ရောက်ပါ',
     'View the taxi hotline': 'တက္ကစီဖုန်းနံပါတ် ကြည့်ပါ',
     'Driver sign in': 'ယာဉ်မောင်း ဝင်ရောက်ရန်',
+    'Driver login': 'ယာဉ်မောင်း ဝင်ရောက်ရန်',
     'Use the phone number and password provided by your admin.':
         'စီမံသူပေးထားသော ဖုန်းနံပါတ်နှင့် စကားဝှက်ကို သုံးပါ။',
     'Phone number': 'ဖုန်းနံပါတ်',
