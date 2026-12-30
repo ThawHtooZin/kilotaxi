@@ -10,7 +10,7 @@ const fields = [
   ['name', 'Preset name'], ['base_fare', 'Base fare (MMK)'],
   ['per_km', 'Rate per km (MMK)'],
 ]
-const empty = { name: '', area: 'city', base_fare: 1500, per_km: 700, waiting_free_minutes: 10, waiting_per_minute: 200 }
+const empty = { name: '', area: 'city', base_fare: 1500, per_km: 700, waiting_free_minutes: 10, waiting_per_minute: 200, one_drop_mmk: 500 }
 const icons = [
   ['plus', 'Extra', CirclePlus], ['passenger', 'Passenger', UsersRound], ['luggage', 'Luggage', Luggage],
   ['airport', 'Airport', Plane], ['pet', 'Pet', PawPrint], ['highway', 'Highway', Route],
@@ -30,6 +30,7 @@ function FareForm({ fare, onClose, onSave }) {
     event.preventDefault()
     setBusy(true)
     const body = Object.fromEntries(fields.map(([key]) => [key, key === 'name' ? form[key].trim() : Number(form[key])]))
+    body.one_drop_mmk = Number(form.one_drop_mmk ?? 500)
     body.area = form.area || 'city'
     body.waiting_per_minute = Number(form.waiting_per_minute)
     body.waiting_free_minutes = Number(form.waiting_free_minutes)
@@ -44,6 +45,10 @@ function FareForm({ fare, onClose, onSave }) {
         <input className="field" type={key === 'name' ? 'text' : 'number'} min={0} required
           value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
       </label>)}
+      <label className="field-label sm:col-span-2">OneDrop price (MMK)
+        <input className="field" type="number" min="0" max="10000000" required value={form.one_drop_mmk ?? 500}
+          onChange={(event) => setForm({ ...form, one_drop_mmk: event.target.value })} />
+      </label>
       <fieldset className="grid gap-3 rounded-xl border border-rule p-4 sm:col-span-2">
         <legend className="px-1 font-semibold">Waiting charges</legend>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -89,13 +94,13 @@ function DeleteFareForm({ fare, fares, isDefault, onClose, onDelete }) {
 }
 
 function ExtraChargeForm({ charge, onClose, onSave }) {
-  const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true, icon: 'plus' })
+  const [form, setForm] = useState(charge || { label: '', amount: '', enabled: true, show_price: true, icon: 'plus' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
-    try { await onSave({ label: form.label.trim(), amount: Number(form.amount), enabled: Boolean(Number(form.enabled)), icon: form.icon || 'plus' }) }
+    try { await onSave({ label: form.label.trim(), amount: Number(form.amount), enabled: Boolean(Number(form.enabled)), show_price: Boolean(Number(form.show_price ?? true)), icon: form.icon || 'plus' }) }
     catch (failure) { setError(failure.message) } finally { setBusy(false) }
   }
   return <Modal title={charge ? 'Edit extra charge' : 'New extra charge'} subtitle="Drivers can select enabled charges during a trip." onClose={onClose}>
@@ -117,6 +122,11 @@ function ExtraChargeForm({ charge, onClose, onSave }) {
       </fieldset>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={Boolean(form.enabled)}
         onChange={(event) => setForm({ ...form, enabled: event.target.checked })} className="accent-forest" /> Enabled</label>
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={Boolean(Number(form.show_price ?? true))}
+          onChange={(event) => setForm({ ...form, show_price: event.target.checked })} className="accent-forest" />
+        Show price to driver
+      </label>
       <Notice error={error} />
       <div className="flex justify-end gap-2"><button className="button" type="button" onClick={onClose}>Cancel</button>
         <button className="button-primary" disabled={busy}>Save charge</button></div>
@@ -194,6 +204,7 @@ export default function Fares() {
       <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">{fare.area === 'outside' ? 'Outside city' : 'City'} fare</p><h2 className="mt-1 text-xl font-semibold">{fare.name}</h2></div>
         {settings.data?.default_fare_id === fare.id && <span className="status-pill"><Star size={13} /> Default</span>}</div>
       <dl className="mt-5 grid gap-3 text-sm">{[
+        ['OneDrop', money(fare.one_drop_mmk ?? 500) + ' MMK'],
         ['Base fare', money(fare.base_fare) + ' MMK'],
         ['Distance rate', money(fare.per_km) + ' MMK / km'],
         ['Free waiting', fare.waiting_free_minutes + ' min'],

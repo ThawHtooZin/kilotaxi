@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:ui' as ui show ImageByteFormat;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
@@ -11,7 +9,6 @@ import '../design/navigation.dart';
 import '../design/voucher_card.dart';
 import '../design/extra_icon.dart';
 import '../meter/meter_controller.dart';
-import '../services/receipt_image.dart';
 import 'tools_page.dart';
 
 String money(int amount) => NumberFormat.decimalPattern('en_US').format(amount);
@@ -284,13 +281,15 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    KText(
-                      '${money(intValue(presets[i]['amount']))} MMK',
-                      color: KiloColors.amber,
-                      size: 14,
-                      weight: FontWeight.w600,
-                      numeric: true,
-                    ),
+                    if (presets[i]['show_price'] != false &&
+                        presets[i]['show_price'] != 0)
+                      KText(
+                        '${money(intValue(presets[i]['amount']))} MMK',
+                        color: KiloColors.amber,
+                        size: 14,
+                        weight: FontWeight.w600,
+                        numeric: true,
+                      ),
                   ],
                 ),
               ),
@@ -598,15 +597,15 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ),
                       _PrimaryMetric('Speed', '$speed km/h'),
                       _PrimaryMetric(
-                        'Total time',
-                        durationText(trip?.activeMs ?? 0),
+                        'Waiting',
+                        durationText(trip?.waitingMs ?? 0),
                       ),
                     ],
                   ),
-                  if (trip != null && trip.waitingMs > 0) ...[
+                  if (trip != null) ...[
                     const SizedBox(height: 8),
                     KText(
-                      'Waiting · ${durationText(trip.waitingMs)}',
+                      'Total time · ${durationText(trip.activeMs)}',
                       size: 13,
                       color: KiloColors.muted,
                       numeric: true,
@@ -659,11 +658,11 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                   busy
                       ? 'Please wait…'
                       : trip == null
-                      ? 'Start waiting'
+                      ? 'Arrival'
                       : !c.running
                       ? 'Resume trip'
                       : !trip.boarded
-                      ? 'Get in'
+                      ? 'Departure'
                       : 'Finish trip',
                   icon: trip == null
                       ? KSymbol.clock
@@ -689,6 +688,15 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ? () => run(c.boardPassenger)
                       : finish,
                 ),
+                if (trip != null && c.trackingWarning != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: KText(
+                      c.trackingWarning!,
+                      size: 13,
+                      color: KiloColors.amber,
+                    ),
+                  ),
                 if (trip != null) ...[
                   const SizedBox(height: 8),
                   Row(
@@ -716,16 +724,18 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                       ],
                       const SizedBox(width: 8),
                       _MeterIconAction(
-                        KSymbol.plus,
+                        KSymbol.money,
                         'Extras',
                         onTap: busy ? null : extras,
                       ),
                       const SizedBox(width: 8),
                       _MeterAction(
-                        KSymbol.close,
-                        'Cancel',
-                        onTap: busy ? null : cancel,
-                        color: KiloColors.red,
+                        KSymbol.pin,
+                        'OneDrop',
+                        onTap: busy || !c.running || !trip.boarded
+                            ? null
+                            : () => run(c.oneDrop),
+                        color: KiloColors.amber,
                       ),
                     ],
                   ),
@@ -1253,7 +1263,6 @@ class TripSummaryPage extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final routeKey = GlobalKey();
     return KPage(
       child: Center(
         child: ConstrainedBox(
@@ -1292,56 +1301,10 @@ class TripSummaryPage extends StatelessWidget {
                     'Keep the app open until the trip is uploaded.',
                     color: KiloColors.amber,
                   ),
-                VoucherCard(
-                  trip: trip,
-                  controller: controller,
-                  routeBoundaryKey: routeKey,
-                ),
+                VoucherCard(trip: trip, controller: controller),
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    if (trip.status == TripStatus.completed) ...[
-                      Expanded(
-                        child: KButton(
-                          'Share receipt',
-                          color: KiloColors.raised,
-                          foreground: KiloColors.text,
-                          onTap: () async {
-                            try {
-                              final boundary =
-                                  routeKey.currentContext?.findRenderObject()
-                                      as RenderRepaintBoundary?;
-                              final routeImage = boundary == null
-                                  ? null
-                                  : await boundary.toImage(pixelRatio: 2);
-                              final routeBytes = await routeImage?.toByteData(
-                                format: ui.ImageByteFormat.png,
-                              );
-                              routeImage?.dispose();
-                              if (!context.mounted) return;
-                              await shareTripReceipt(
-                                context,
-                                trip,
-                                controller.settings,
-                                driverPhoto: controller.driverPhoto,
-                                routeImage: routeBytes?.buffer.asUint8List(),
-                              );
-                            } catch (_) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Could not share the receipt. Please try again.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
                     Expanded(
                       child: KButton(
                         'Done',

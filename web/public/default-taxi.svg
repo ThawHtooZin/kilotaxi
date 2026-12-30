@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 80">
+  <path d="M13 6Q24 1 35 6L40 15 42 65Q39 75 24 77 9 75 6 65L8 15Z" fill="#f6b93b" stroke="#583b0c" stroke-width="2"/>
+  <path d="M12 21Q24 15 36 21L33 33H15Z" fill="#263744"/>
+  <path d="M15 51H33L36 63Q24 67 12 63Z" fill="#263744"/>
+  <path d="M11 25 10 48 14 49 14 35ZM37 25 38 48 34 49 34 35Z" fill="#344653"/>
+  <rect x="17" y="36" width="14" height="12" rx="3" fill="#fff1ab"/>
+  <text x="24" y="44" text-anchor="middle" font-size="5" font-family="sans-serif" font-weight="bold" fill="#47300c">TAXI</text>
+</svg>

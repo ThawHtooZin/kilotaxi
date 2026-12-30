@@ -176,3 +176,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .trip-filters > :first-child { grid-column: 1 / -1; }
   .trip-filters .field { min-width: 0; }
 }
+
+.charge-map-icon span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #166449;
+  color: white;
+  font-weight: 700;
+  box-shadow: 0 1px 4px #0005;
+}

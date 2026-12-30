@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Banknote, CarFront, ChevronRight, CircleGauge, Route, UsersRound } from 'lucide-react'
+import { Banknote, ChevronRight, CircleGauge, Route, UsersRound } from 'lucide-react'
 import { useFleetResource } from '../lib/FleetContext'
 import TripTable, { km, money } from '../components/TripTable'
 import TripDetail from '../components/TripDetail'
@@ -34,7 +34,7 @@ function RevenueChart({ daily }) {
       <div className="flex h-[190px] w-10 shrink-0 flex-col justify-between py-0.5 text-right text-[11px] font-medium text-muted">
         {[1, .75, .5, .25, 0].map((fraction) => <span key={fraction}>{compact(maximum * fraction)}</span>)}
       </div>
-      <svg role="img" aria-label="Daily revenue chart" className="h-[190px] min-w-0 flex-1 overflow-visible" viewBox="0 0 700 180" preserveAspectRatio="none">
+      <svg role="img" aria-label="Daily revenue chart" className="h-[190px] w-0 min-w-0 flex-1 overflow-hidden" viewBox="0 0 700 180" preserveAspectRatio="none">
         <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="#319267" stopOpacity=".24" /><stop offset="100%" stopColor="#319267" stopOpacity=".025" />
         </linearGradient></defs>
@@ -55,7 +55,7 @@ function RevenueChart({ daily }) {
 }
 
 function Metric({ icon: Icon, label, value, unit, caption }) {
-  return <article className="panel min-w-0 p-5 sm:p-6">
+  return <article className="panel min-w-0 p-3 sm:p-6">
     <div className="flex items-start justify-between gap-2">
       <p className="pt-1 text-sm font-semibold text-muted">{label}</p>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-pale text-forest"><Icon size={19} strokeWidth={1.8} /></span>
@@ -71,7 +71,7 @@ function Metric({ icon: Icon, label, value, unit, caption }) {
 function FleetSnapshot({ active, total }) {
   const ratio = total ? Math.min(active / total, 1) : 0
   const circumference = 2 * Math.PI * 49
-  return <section className="panel flex flex-col p-5 sm:p-6">
+  return <section className="panel min-w-0 flex flex-col p-5 sm:p-6">
     <div>
       <p className="eyebrow">Driver activity</p>
       <h2 className="mt-1 text-xl font-semibold tracking-tight">Fleet snapshot</h2>
@@ -117,14 +117,14 @@ export default function Overview() {
     {error && <p role="alert" className="mb-5 rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     {!totals && loading && <p className="text-muted">Loading fleet activity…</p>}
     {totals && <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Metric icon={Banknote} label="Total revenue" value={money(totals.revenue_mmk)} unit="MMK" caption={'Last ' + period + ' days'} />
         <Metric icon={CircleGauge} label="Completed trips" value={money(totals.trip_count)} caption="Submitted journeys" />
         <Metric icon={UsersRound} label="Active drivers" value={money(totals.active_drivers)} caption="Drivers with completed trips" />
         <Metric icon={Route} label="Distance traveled" value={km(totals.distance_m)} unit="km" caption="Across completed trips" />
       </div>
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(230px,0.8fr)]">
-        <section className="panel p-5 sm:p-6">
+      <div className="mt-5 grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(230px,0.8fr)]">
+        <section className="panel min-w-0 p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div><p className="eyebrow">Revenue</p><h2 className="mt-1 text-xl font-semibold tracking-tight">Revenue over time</h2>
               <p className="mt-1 text-sm text-muted">Daily completed trip fares in MMK</p></div>

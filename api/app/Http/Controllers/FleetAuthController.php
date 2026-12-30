@@ -18,8 +18,10 @@ class FleetAuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:40', 'regex:/^[+0-9 ()-]+$/'],
             'password' => ['required', 'string', 'min:8', 'max:128', 'confirmed'],
-            'vehicle_model' => ['nullable', 'string', 'max:255'],
-            'registration' => ['nullable', 'string', 'max:40', Rule::unique('drivers')],
+            'address' => ['required', 'string', 'max:255'],
+            'car_type' => ['required', Rule::in(['EV', 'Gas', 'Oil'])],
+            'vehicle_model' => ['required', 'string', 'max:255'],
+            'registration' => ['required', 'string', 'max:40', Rule::unique('drivers')],
             'profile_photo' => DriverPhotoController::rules(),
         ], [
             'registration.unique' => 'This vehicle registration is already in use. Contact your admin to check existing or rejected registrations.',
@@ -37,6 +39,8 @@ class FleetAuthController extends Controller
                 'phone' => $data['phone'],
                 'login_phone' => $phone,
                 'password' => Hash::make($data['password']),
+                'address' => $data['address'],
+                'car_type' => $data['car_type'],
                 'vehicle_model' => $data['vehicle_model'] ?? null,
                 'registration' => $data['registration'] ?? null,
                 'enabled' => false,
@@ -86,7 +90,7 @@ class FleetAuthController extends Controller
 
     public function driverLogin(Request $request, DriverFleetController $fleet): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'schedules-v4') {
+        if (! in_array($request->header('X-Fare-Model'), ['schedules-v4', 'operations-v5'], true)) {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
@@ -109,7 +113,7 @@ class FleetAuthController extends Controller
             return response()->json(['message' => 'This driver account is disabled.'], 403);
         }
 
-        $config = $fleet->driverConfig($driver, true, true);
+        $config = $fleet->driverConfig($driver, true, true, $request->header('X-Fare-Model') === 'operations-v5');
 
         return response()->json([
             'token' => $driver->createToken('mobile driver', ['driver'])->plainTextToken,

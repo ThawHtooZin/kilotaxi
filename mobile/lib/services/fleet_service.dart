@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../data/models.dart';
+import 'active_trip_service.dart';
 
 class FleetRequestException implements Exception {
   final int statusCode;
@@ -54,7 +55,7 @@ class FleetService {
   Future<Json> _withFareModel(
     Future<http.Response> Function(String model) request,
   ) async {
-    const model = 'schedules-v4';
+    const model = 'operations-v5';
     final response = await request(model);
     final result = await _decode(response);
     return {...result, '_fare_model': model};
@@ -99,8 +100,10 @@ class FleetService {
     required String confirmation,
     required List<int> photo,
     required String photoName,
-    String? vehicleModel,
-    String? registration,
+    required String address,
+    required String carType,
+    required String vehicleModel,
+    required String registration,
   }) async {
     final request =
         http.MultipartRequest('POST', _uri(base, '/driver/register'))
@@ -110,8 +113,10 @@ class FleetService {
             'phone': phone,
             'password': password,
             'password_confirmation': confirmation,
-            if (vehicleModel != null) 'vehicle_model': vehicleModel,
-            if (registration != null) 'registration': registration,
+            'address': address,
+            'car_type': carType,
+            'vehicle_model': vehicleModel,
+            'registration': registration,
           })
           ..files.add(
             http.MultipartFile.fromBytes(
@@ -160,18 +165,62 @@ class FleetService {
   }
 
   Future<void> submit(String base, String credential, TripRecord trip) async {
+    final submission = trip.submission();
+    if (trip.fare.oneDropMmk != null && trip.departedAt != null) {
+      final tracking = ActiveTripService(base, credential, trip);
+      final start = await http
+          .post(
+            _uri(base, '/driver/active-trips'),
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $credential',
+            },
+            body: jsonEncode(tracking.startPayload),
+          )
+          .timeout(const Duration(seconds: 15));
+      final state = await _decode(start);
+      if (state['status'] == 'active') {
+        for (var offset = 0; offset < trip.liveSamples.length; offset += 2000) {
+          final end = (offset + 2000 < trip.liveSamples.length)
+              ? offset + 2000
+              : trip.liveSamples.length;
+          final batch = await http
+              .post(
+                _uri(base, '/driver/active-trips/${trip.id}/samples'),
+                headers: {
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $credential',
+                },
+                body: jsonEncode({
+                  'samples': trip.liveSamples.sublist(offset, end),
+                }),
+              )
+              .timeout(const Duration(seconds: 15));
+          await _decode(batch);
+        }
+      }
+      submission.remove('samples');
+    }
     final response = await http
         .post(
-          _uri(base, '/driver/trips'),
+          _uri(
+            base,
+            trip.fare.oneDropMmk != null && trip.departedAt != null
+                ? '/driver/active-trips/${trip.id}/finish'
+                : '/driver/trips',
+          ),
           headers: {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $credential',
           },
-          body: jsonEncode(trip.submission()),
+          body: jsonEncode(submission),
         )
         .timeout(const Duration(seconds: 15));
     await _decode(response);
+    await ActiveTripService.clearNative(trip.id);
   }
 
   Future<Json> tools(String base, String credential) async {

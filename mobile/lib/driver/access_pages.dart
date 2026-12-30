@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+import 'package:flutter/material.dart'
+    show DropdownButtonFormField, DropdownMenuItem, InputDecoration;
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -386,6 +388,8 @@ class DriverRegistrationPage extends StatefulWidget {
 class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
   final name = TextEditingController();
   final phone = TextEditingController();
+  final address = TextEditingController();
+  String? carType;
   final vehicle = TextEditingController();
   final plate = TextEditingController();
   final password = TextEditingController();
@@ -423,7 +427,15 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
 
   @override
   void dispose() {
-    for (final field in [name, phone, vehicle, plate, password, confirmation]) {
+    for (final field in [
+      name,
+      phone,
+      address,
+      vehicle,
+      plate,
+      password,
+      confirmation,
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -431,6 +443,10 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
 
   Future<void> submit() async {
     if (busy) return;
+    if (carType == null) {
+      setState(() => error = "Choose a car type.");
+      return;
+    }
     if (photo == null) {
       setState(() => error = 'Add a profile photo to continue.');
       return;
@@ -459,8 +475,10 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
         confirmation: confirmation.text,
         photo: photo!,
         photoName: photoName,
-        vehicleModel: vehicle.text.trim().isEmpty ? null : vehicle.text.trim(),
-        registration: plate.text.trim().isEmpty ? null : plate.text.trim(),
+        address: address.text.trim(),
+        carType: carType!,
+        vehicleModel: vehicle.text.trim(),
+        registration: plate.text.trim(),
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (failure) {
@@ -571,15 +589,34 @@ class _DriverRegistrationPageState extends State<DriverRegistrationPage> {
               ),
               const SizedBox(height: 14),
               KField(
-                label: 'Vehicle model (optional)',
-                hint: 'Vehicle model',
+                label: 'Address',
+                hint: 'Your address',
+                controller: address,
+                icon: KSymbol.driver,
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: carType,
+                decoration: const InputDecoration(labelText: 'Car Type'),
+                items: ['EV', 'Gas', 'Oil']
+                    .map(
+                      (type) =>
+                          DropdownMenuItem(value: type, child: Text(type)),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => carType = value),
+              ),
+              const SizedBox(height: 14),
+              KField(
+                label: 'Car Model',
+                hint: 'Car Model',
                 controller: vehicle,
                 icon: KSymbol.taxi,
               ),
               const SizedBox(height: 14),
               KField(
-                label: 'Vehicle registration (optional)',
-                hint: 'Registration number',
+                label: 'License Number',
+                hint: 'License Number',
                 controller: plate,
                 icon: KSymbol.taxi,
               ),

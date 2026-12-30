@@ -19,6 +19,7 @@ export default function TripDetail({ trip, onClose }) {
     ['Waiting charge', money(trip.breakdown?.waiting_mmk) + ' MMK'],
     ['Extra charges', money(trip.breakdown?.extras_mmk) + ' MMK'],
     ...(trip.breakdown?.time_mmk ? [['Time charges', money(trip.breakdown.time_mmk) + ' MMK']] : []),
+      ...(trip.extras || []).map((extra) => [extra.label, money(extra.amount) + ' MMK']),
     ]),
   ]
   return <Modal title="Trip details" subtitle={trip.status === 'cancelled' ? 'Cancelled journey' : 'Submitted journey record'} onClose={onClose} wide>
@@ -32,7 +33,7 @@ export default function TripDetail({ trip, onClose }) {
       {route.loading ? <p className="text-sm text-muted">Loading route…</p>
         : route.error ? <p className="text-sm text-muted">{route.error}</p>
         : route.data && <>
-          <RouteMap segments={route.data.segments || []} gpsSamples={route.data.gps_samples} mode={route.data.mode} />
+          <RouteMap segments={route.data.segments || []} gpsSamples={route.data.gps_samples} mode={route.data.mode} chargeEvents={route.data.charge_events || []} />
           <p className="mt-2 text-xs text-muted">{route.data.mode === 'road'
             ? 'GPS matched to the road network.'
             : 'Showing recorded GPS points. Road matching is unavailable for this trip.'}</p>

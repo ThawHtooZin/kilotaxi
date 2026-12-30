@@ -17,7 +17,7 @@ class ExtraIcon extends StatelessWidget {
       'bridge' => Icons.water_outlined,
       'night' => Icons.nightlight_outlined,
       'demand' => Icons.payments_outlined,
-      _ => Icons.add_circle_outline,
+      _ => Icons.attach_money,
     };
     return Icon(icon, size: size, color: color);
   }

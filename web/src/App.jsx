@@ -4,6 +4,7 @@ import Layout, { navigation, TaxiMark } from './components/Layout'
 import { Notice } from './components/PageParts'
 import { FleetProvider, useFleet } from './lib/FleetContext'
 import Overview from './pages/Overview'
+import LiveMap from './pages/LiveMap'
 import Trips from './pages/Trips'
 import Drivers from './pages/Drivers'
 import Fares from './pages/Fares'
@@ -70,7 +71,7 @@ function Workspace() {
   if (checkingSession) return <main className="grid min-h-screen place-items-center text-sm text-muted" role="status">Verifying session…</main>
   if (!session) return <LoginPage />
 
-  const pages = { overview: Overview, trips: Trips, drivers: Drivers, fares: Fares, hotline: Hotline, tools: FleetTools, admins: AdminAccounts }
+  const pages = { 'live-map': LiveMap, overview: Overview, trips: Trips, drivers: Drivers, fares: Fares, hotline: Hotline, tools: FleetTools, admins: AdminAccounts }
   const Page = pages[page]
   return <Layout page={page}><Page /></Layout>
 }

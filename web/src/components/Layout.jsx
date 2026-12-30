@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Banknote, CarFront, ChevronRight, CircleHelp, LayoutDashboard, LogOut, Menu, MoreHorizontal, Phone, Route, Settings, ShieldCheck, X } from 'lucide-react'
+import { Banknote, CarFront, ChevronRight, CircleHelp, LayoutDashboard, MapPinned, LogOut, Menu, MoreHorizontal, Phone, Route, Settings, ShieldCheck, X } from 'lucide-react'
 import { useFleet } from '../lib/FleetContext'
 
 export const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'live-map', label: 'Live Map', icon: MapPinned },
   { id: 'trips', label: 'Trips', icon: Route },
   { id: 'drivers', label: 'Drivers', icon: CarFront },
   { id: 'fares', label: 'Fare settings', icon: Banknote },
@@ -79,7 +80,7 @@ export default function Layout({ page, children }) {
       </div>
     </main>
     <nav aria-label="Quick navigation" className="mobile-nav md:hidden">
-      {navigation.slice(0, 3).map(({ id, label, icon: Icon }) => <a key={id} href={'#' + id}
+      {navigation.filter((item) => ['overview', 'trips', 'drivers'].includes(item.id)).map(({ id, label, icon: Icon }) => <a key={id} href={'#' + id}
         aria-current={page === id ? 'page' : undefined} className={page === id ? 'selected' : ''}>
         <Icon size={21} /><span>{label}</span>
       </a>)}

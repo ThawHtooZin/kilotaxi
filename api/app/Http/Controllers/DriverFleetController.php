@@ -6,6 +6,7 @@ use App\Models\Driver;
 use App\Models\FarePreset;
 use App\Models\FareTimeRule;
 use App\Models\FleetSetting;
+use App\Services\ActiveTripService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
@@ -35,19 +36,19 @@ class DriverFleetController extends Controller
     {
         $trip = $request->user()->trips()->where('client_id', $clientId)->firstOrFail();
 
-        return response()->json(['points' => $trip->route_points ?? []]);
+        return response()->json(['points' => app(ActiveTripService::class)->savedRoute($trip)]);
     }
 
     public function config(Request $request): JsonResponse
     {
-        if ($request->header('X-Fare-Model') !== 'schedules-v4') {
+        if (! in_array($request->header('X-Fare-Model'), ['schedules-v4', 'operations-v5'], true)) {
             return response()->json(['message' => 'Update Kilo Taxi to use the new fare settings.'], 426);
         }
 
-        return response()->json($this->driverConfig($request->user(), true, true));
+        return response()->json($this->driverConfig($request->user(), true, true, $request->header('X-Fare-Model') === 'operations-v5'));
     }
 
-    public function driverConfig(Driver $driver, bool $areas = false, bool $schedules = false): array
+    public function driverConfig(Driver $driver, bool $areas = false, bool $schedules = false, bool $operations = false): array
     {
         $timeRules = FareTimeRule::where('enabled', true)->orderBy('id')
             ->get(['name', 'start_minute', 'end_minute', 'amount'])->toArray();
@@ -58,7 +59,7 @@ class DriverFleetController extends Controller
         $fare = $fares->firstWhere('id', $settings->default_fare_id) ?? $fares->first();
         abort_unless($fare, 503, 'No fare preset is configured.');
         $charges = DB::table('extra_charge_presets')->where('enabled', true)->orderBy('label')
-            ->get(['id', 'label', 'amount', 'icon']);
+            ->get(['id', 'label', 'amount', 'icon', 'show_price']);
         $snapshot = $fare->only([
             'name', 'base_fare', 'per_km',
             'waiting_per_minute', 'waiting_free_minutes', 'rounding',
@@ -67,6 +68,11 @@ class DriverFleetController extends Controller
             'label' => $charge->label, 'amount' => (int) $charge->amount,
         ])->all();
 
+        if ($operations) {
+            $snapshot['one_drop_mmk'] = (int) $fare->one_drop_mmk;
+            $authorizedCharges[] = ['label' => 'OneDrop', 'amount' => (int) $fare->one_drop_mmk];
+        }
+
         $authorizations = [];
         if ($areas) {
             foreach ($fares as $preset) {
@@ -74,11 +80,19 @@ class DriverFleetController extends Controller
                     'name', 'base_fare', 'per_km',
                     'waiting_per_minute', 'waiting_free_minutes', 'rounding', 'area',
                 ]);
+                if ($operations) {
+                    $rates['one_drop_mmk'] = (int) $preset->one_drop_mmk;
+                }
                 if ($schedules) {
                     $rates['time_rules'] = $timeRules;
                 }
                 $authorizations[$preset->id] = Crypt::encryptString(json_encode([
-                    'driver_id' => $driver->id, 'fare' => $rates, 'charges' => $authorizedCharges,
+                    'driver_id' => $driver->id, 'fare' => $rates,
+                    'charges' => $operations
+                        ? [...$charges->map(fn ($charge) => ['label' => $charge->label, 'amount' => (int) $charge->amount])->all(),
+                            ['label' => 'OneDrop', 'amount' => (int) $preset->one_drop_mmk]]
+                        : $authorizedCharges,
+                    ...($operations ? ['charge_icons' => $charges->pluck('icon', 'label')->all()] : []),
                     'commission_mmk' => (int) $settings->commission_mmk,
                 ], JSON_THROW_ON_ERROR));
             }
@@ -86,7 +100,7 @@ class DriverFleetController extends Controller
 
         return [
             'driver' => [
-                ...$driver->only(['id', 'name', 'phone', 'vehicle_model', 'registration']),
+                ...$driver->only(['id', 'name', 'phone', 'address', 'car_type', 'vehicle_model', 'registration']),
                 'has_profile_photo' => $driver->has_profile_photo,
             ],
             'fares' => $schedules
@@ -125,11 +139,11 @@ class DriverFleetController extends Controller
             'breakdown.waiting_mmk' => ['required', 'integer', 'min:0'],
             'breakdown.extras_mmk' => ['required', 'integer', 'min:0'],
             'breakdown.adjustment_mmk' => ['required', 'integer', 'min:0'],
-            'extras' => ['present', 'array', 'max:50'],
+            'extras' => ['present', 'array', 'max:1000'],
             'extras.*' => ['array:label,amount'],
             'extras.*.label' => ['required', 'string', 'max:100'],
             'extras.*.amount' => ['required', 'integer', 'min:0', 'max:10000000'],
-            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,waiting_per_minute,waiting_free_minutes,rounding,area,time_rules'],
+            'fare_snapshot' => ['required', 'array:name,base_fare,included_meters,per_km,per_wait_minute,minimum_fare,waiting_kph,waiting_block_minutes,waiting_block_amount,waiting_per_minute,waiting_free_minutes,rounding,area,time_rules,one_drop_mmk'],
             'fare_snapshot.waiting_free_minutes' => ['sometimes', 'integer', 'min:0', 'max:1440'],
             'fare_snapshot.time_rules' => ['sometimes', 'array'],
             'fare_snapshot.time_rules.*' => ['array:name,start_minute,end_minute,amount'],
@@ -164,6 +178,7 @@ class DriverFleetController extends Controller
         $commission = $this->verifyFare($data, $request->user()->id);
         unset($data['fare_authorization']);
         $data['status'] ??= 'completed';
+        $data['route_points'] ??= [];
         if ($data['status'] === 'cancelled') {
             $data['total_mmk'] = 0;
         }
@@ -180,6 +195,7 @@ class DriverFleetController extends Controller
                     'distance_m', 'active_seconds', 'waiting_seconds', 'total_mmk',
                     'breakdown', 'extras', 'fare_snapshot', 'route_points', 'status',
                 ]);
+                $existing['route_points'] ??= [];
                 foreach (['max_speed_kph', 'start_locality', 'end_locality'] as $key) {
                     if (array_key_exists($key, $data)) {
                         $existing[$key] = $trip->{$key};

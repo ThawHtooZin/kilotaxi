@@ -52,6 +52,7 @@ class DeletedDriverRegistrationTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $this->post('/api/v1/driver/register', [
+            'address' => 'Yangon', 'car_type' => 'Oil', 'vehicle_model' => 'Toyota',
             'name' => 'New Driver', 'phone' => '09123456789', 'registration' => 'YGN-1234',
             'password' => 'driver-password', 'password_confirmation' => 'driver-password',
             'profile_photo' => UploadedFile::fake()->image('driver.jpg'),

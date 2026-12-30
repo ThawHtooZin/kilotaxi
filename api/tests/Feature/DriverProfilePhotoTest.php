@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DriverProfilePhotoTest extends TestCase
@@ -22,6 +23,7 @@ class DriverProfilePhotoTest extends TestCase
             'Accept' => 'application/json',
         ];
         $fields = [
+            'address' => 'Yangon', 'car_type' => 'Oil', 'vehicle_model' => 'Toyota', 'registration' => 'YGN-1234',
             'name' => 'Photo Driver', 'phone' => '09123456789',
             'password' => 'driver-password',
         ];
@@ -45,7 +47,7 @@ class DriverProfilePhotoTest extends TestCase
         $this->get('/api/v1/admin/drivers/'.$id.'/photo', $headers)->assertOk();
 
         $trip = Driver::findOrFail($id)->trips()->create([
-            'client_id' => (string) \Illuminate\Support\Str::uuid(),
+            'client_id' => (string) Str::uuid(),
             'started_at' => now()->subMinutes(10), 'ended_at' => now(),
             'distance_m' => 1000, 'active_seconds' => 600, 'waiting_seconds' => 0,
             'total_mmk' => 2000, 'breakdown' => [], 'extras' => [],
@@ -64,6 +66,7 @@ class DriverProfilePhotoTest extends TestCase
     {
         Storage::fake('local');
         $registration = [
+            'address' => 'Yangon', 'car_type' => 'Oil', 'vehicle_model' => 'Toyota', 'registration' => 'YGN-1234',
             'name' => 'Test Driver',
             'phone' => '09123456789',
             'password' => 'driver-password',

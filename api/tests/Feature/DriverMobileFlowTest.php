@@ -49,7 +49,8 @@ class DriverMobileFlowTest extends TestCase
         $admin = User::factory()->admin()->create();
         $adminHeaders = ['Authorization' => 'Bearer '.$admin->createToken('admin', ['admin'])->plainTextToken];
         $this->postJson('/api/v1/admin/drivers', [
-            'phone' => '09123456789',
+            'phone' => '09123456789', 'name' => 'Test Driver', 'address' => 'Yangon',
+            'car_type' => 'Oil', 'vehicle_model' => 'Toyota', 'registration' => 'YGN-1234',
             'password' => 'driver-password',
         ], $adminHeaders)->assertCreated();
         $login = $this->postJson('/api/v1/driver/login', [
@@ -72,20 +73,14 @@ class DriverMobileFlowTest extends TestCase
             ->assertJsonPath('fares.0.waiting_per_minute', 200);
     }
 
-    public function test_phone_and_password_are_enough_to_create_a_driver(): void
+    public function test_new_driver_requires_identity_and_vehicle_information(): void
     {
         $admin = User::factory()->admin()->create();
         $headers = ['Authorization' => 'Bearer '.$admin->createToken('admin', ['admin'])->plainTextToken];
-        $driver = $this->postJson('/api/v1/admin/drivers', [
+        $this->postJson('/api/v1/admin/drivers', [
             'phone' => '09111111111', 'password' => 'driver-password',
-        ], $headers)->assertCreated()->assertJsonPath('has_password', true)->json();
-        $this->assertNull($driver['vehicle_model']);
-        $this->assertNull($driver['registration']);
-
-        $this->app['auth']->forgetGuards();
-        $this->postJson('/api/v1/driver/login', [
-            'phone' => '+959111111111', 'password' => 'driver-password',
-        ])->assertOk()->assertJsonPath('driver.id', $driver['id']);
+        ], $headers)->assertUnprocessable()
+            ->assertJsonValidationErrors(['address', 'car_type', 'vehicle_model', 'registration']);
     }
 
     public function test_admin_manages_a_driver_and_the_driver_signs_in(): void
@@ -95,7 +90,7 @@ class DriverMobileFlowTest extends TestCase
         $headers = ['Authorization' => 'Bearer '.$adminToken];
 
         $driver = $this->postJson('/api/v1/admin/drivers', [
-            'name' => 'Test Driver',
+            'name' => 'Test Driver', 'address' => 'Yangon', 'car_type' => 'Oil',
             'phone' => '09 123 456 789',
             'password' => 'driver-password',
             'vehicle_model' => 'Toyota',
@@ -138,7 +133,7 @@ class DriverMobileFlowTest extends TestCase
         $admin = User::factory()->admin()->create();
         $adminHeaders = ['Authorization' => 'Bearer '.$admin->createToken('admin', ['admin'])->plainTextToken];
         $driver = $this->postJson('/api/v1/admin/drivers', [
-            'name' => 'Test Driver', 'phone' => '09123456789', 'password' => 'driver-password',
+            'name' => 'Test Driver', 'address' => 'Yangon', 'car_type' => 'Oil', 'phone' => '09123456789', 'password' => 'driver-password',
             'vehicle_model' => 'Toyota', 'registration' => 'YGN-1234',
         ], $adminHeaders)->assertCreated()->json();
         $this->postJson('/api/v1/admin/extra-charges', [

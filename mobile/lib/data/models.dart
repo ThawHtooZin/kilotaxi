@@ -12,6 +12,7 @@ class FareConfig {
   final String? area;
   final List<Json>? timeRules;
   final int baseFare;
+  final int? oneDropMmk;
   final int perKm;
   final int? waitingBlockMinutes;
   final int? waitingBlockAmount;
@@ -29,6 +30,7 @@ class FareConfig {
     this.area,
     this.timeRules,
     this.baseFare = 1500,
+    this.oneDropMmk,
     this.perKm = 700,
     this.waitingBlockMinutes,
     this.waitingBlockAmount,
@@ -51,6 +53,9 @@ class FareConfig {
           ?.map((rule) => Map<String, dynamic>.from(rule as Map))
           .toList(),
       baseFare: intValue(json['base_fare'], 1500),
+      oneDropMmk: json['one_drop_mmk'] == null
+          ? null
+          : intValue(json['one_drop_mmk']),
       perKm: intValue(json['per_km'], 700),
       waitingBlockMinutes: blocks
           ? math.max(1, intValue(json['waiting_block_minutes'], 5))
@@ -90,6 +95,7 @@ class FareConfig {
     if (area != null) 'area': area,
     if (timeRules != null) 'time_rules': timeRules,
     'base_fare': baseFare,
+    if (oneDropMmk != null) 'one_drop_mmk': oneDropMmk,
     'per_km': perKm,
     if (usesWaitingMinutes) ...{
       'waiting_per_minute': waitingPerMinute,
@@ -174,6 +180,9 @@ class TripRecord {
   String? fleetAddress;
   String? fareAuthorization;
   final List<Json> extras;
+  final List<Json> chargeEvents;
+  DateTime? departedAt;
+  final List<Json> liveSamples;
   final List<TripPoint> points;
 
   TripRecord({
@@ -194,11 +203,16 @@ class TripRecord {
     this.boarded = true,
     this.waitingDuringTrip = false,
     List<Json>? extras,
+    List<Json>? chargeEvents,
+    this.departedAt,
+    List<Json>? liveSamples,
     List<TripPoint>? points,
     this.fleetDriverId,
     this.fleetAddress,
     this.fareAuthorization,
-  }) : extras = extras ?? [],
+  }) : liveSamples = liveSamples ?? [],
+       chargeEvents = chargeEvents ?? [],
+       extras = extras ?? [],
        points = points ?? [];
 
   Json get breakdown {
@@ -272,6 +286,15 @@ class TripRecord {
         ? TripStatus.cancelled
         : TripStatus.completed,
     fare: FareConfig.fromJson(Map<String, dynamic>.from(json['fare'] as Map)),
+    liveSamples: (json['live_samples'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList(),
+    departedAt: json['departed_at'] == null
+        ? null
+        : DateTime.parse(json['departed_at'] as String),
+    chargeEvents: (json['charge_events'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList(),
     legacySnapshot: (json['fare'] as Map).containsKey('included_meters')
         ? (Map<String, dynamic>.from(json['fare'] as Map)..remove('id'))
         : null,
@@ -353,6 +376,9 @@ class TripRecord {
     'boarded': boarded,
     'waiting_during_trip': waitingDuringTrip,
     'extras': extras,
+    'charge_events': chargeEvents,
+    'live_samples': liveSamples,
+    'departed_at': departedAt?.toUtc().toIso8601String(),
     'fleet_driver_id': fleetDriverId,
     'fleet_address': fleetAddress,
     'fare_authorization': fareAuthorization,
@@ -373,6 +399,9 @@ class TripRecord {
     'total_mmk': total,
     'breakdown': breakdown,
     'extras': extras,
+    if (fare.oneDropMmk != null) 'samples': liveSamples,
+    if (fare.oneDropMmk != null) 'charge_events': chargeEvents,
+    if (fare.oneDropMmk != null) 'replace_events': true,
     'fare_snapshot': legacySnapshot ?? fare.snapshot,
     'fare_authorization': fareAuthorization,
     'route_points': points.map((point) => point.toJson()).toList(),

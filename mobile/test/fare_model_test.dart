@@ -90,4 +90,35 @@ void main() {
     expect(recovered.boarded, isFalse);
     expect(recovered.fareAuthorization, 'authorization');
   });
+  test('repeated OneDrop charges and event locations survive recovery', () {
+    final fare = FareConfig.fromJson({
+      'id': 1,
+      'name': 'City',
+      'base_fare': 1500,
+      'per_km': 700,
+      'waiting_per_minute': 200,
+      'waiting_free_minutes': 10,
+      'rounding': 50,
+      'one_drop_mmk': 750,
+    });
+    final trip = newTrip(fare: fare);
+    for (var i = 0; i < 3; i++) {
+      trip.extras.add({'label': 'OneDrop', 'amount': fare.oneDropMmk});
+      trip.chargeEvents.add({
+        'event_id': 'event-$i',
+        'type': 'one_drop',
+        'label': 'OneDrop',
+        'amount_mmk': fare.oneDropMmk,
+        'latitude': 16.84,
+        'longitude': 96.15,
+        'fix_status': 'valid',
+        'occurred_at': DateTime.utc(2026, 12, 20).toIso8601String(),
+      });
+    }
+    final recovered = TripRecord.fromJson(trip.toJson(includePoints: true));
+    expect(recovered.breakdown['extras_mmk'], 2250);
+    expect(recovered.fare.oneDropMmk, 750);
+    expect(recovered.chargeEvents, hasLength(3));
+    expect(recovered.chargeEvents.first['latitude'], 16.84);
+  });
 }

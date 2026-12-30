@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
 import '../services/fleet_service.dart';
+import '../services/active_trip_service.dart';
 import 'gps_quality.dart';
 
 enum MapLocationStatus {
@@ -70,6 +71,8 @@ class MeterController extends ChangeNotifier {
   bool _mapVisible = false;
   bool _mapStarting = false;
   int _mapGeneration = 0;
+  ActiveTripService? _tracking;
+  String? trackingWarning;
   Timer? _timer;
   Timer? _mapFreshnessTimer;
   Future<void> _queue = Future.value();
@@ -148,11 +151,78 @@ class MeterController extends ChangeNotifier {
     }
     final legacy = await store.recoverLegacyTrips();
     active = legacy.active;
+    final saved = await store.read('active_trip_v5');
+    if (active == null && saved?['trip'] is Map) {
+      active = TripRecord.fromJson(
+        Map<String, dynamic>.from(saved!['trip'] as Map),
+      );
+      final savedAt = DateTime.tryParse(saved['saved_at'] as String? ?? '');
+      if (saved['running'] == true && active!.boarded && savedAt != null) {
+        try {
+          await _permission();
+          final now = DateTime.now().toUtc();
+          final elapsed = math.max(0, now.difference(savedAt).inMilliseconds);
+          active!.activeMs += elapsed;
+          if (active!.isWaiting) active!.waitingMs += elapsed;
+          await _startTracking();
+          final samples = await _tracking?.recoverSamples(savedAt) ?? [];
+          if (!active!.isWaiting) _recoverDistance(samples, savedAt);
+          _activate();
+          await _saveActive();
+        } catch (_) {
+          gpsStatus = 'Trip recovered. Resume when location is available.';
+        }
+      } else {
+        gpsStatus = 'Trip recovered. Resume when ready.';
+      }
+    }
     pendingTrips.addAll(legacy.pending);
     if (pendingTrips.isNotEmpty) _scheduleUploads();
-    if (active != null) gpsStatus = 'Trip recovered. Resume when ready.';
     notifyListeners();
     unawaited(refreshFleet(silent: true));
+  }
+
+  void _recoverDistance(List<Json> samples, DateTime after) {
+    final trip = active!;
+    TripPoint? previous = trip.points.isEmpty ? null : trip.points.last;
+    for (final sample in samples) {
+      final time = DateTime.tryParse(sample['recorded_at'] as String? ?? '');
+      final lat = sample['latitude'] as num?;
+      final lng = sample['longitude'] as num?;
+      final accuracy = (sample['accuracy_m'] as num?)?.toDouble() ?? 30;
+      if (time == null ||
+          time.isBefore(after) ||
+          lat == null ||
+          lng == null ||
+          accuracy > maximumGpsAccuracyMeters) {
+        continue;
+      }
+      if (previous != null) {
+        final seconds = time.difference(previous.time).inMilliseconds / 1000;
+        if (seconds <= 0) continue;
+        final distance = Geolocator.distanceBetween(
+          previous.latitude,
+          previous.longitude,
+          lat.toDouble(),
+          lng.toDouble(),
+        );
+        if (seconds <= 60 && distance / seconds * 3.6 > 200) continue;
+        if (seconds <= 60 && distance < gpsDistanceThreshold(accuracy)) {
+          continue;
+        }
+        if (seconds <= 60) trip.distanceMeters += distance;
+      }
+      final point = TripPoint(
+        lat.toDouble(),
+        lng.toDouble(),
+        accuracy,
+        time.toUtc(),
+        breakBefore:
+            previous != null && time.difference(previous.time).inSeconds > 60,
+      );
+      trip.points.add(point);
+      previous = point;
+    }
   }
 
   Future<T> _serial<T>(Future<T> Function() operation) {
@@ -462,7 +532,7 @@ class MeterController extends ChangeNotifier {
   Future<void> _startTrip({required bool boarded}) async {
     await _serial(() async {
       if (active != null) throw Exception('A trip is already active.');
-      if (settings['fare_model'] != 'schedules-v4' ||
+      if (settings['fare_model'] != 'operations-v5' ||
           _fareAuthorization == null) {
         throw Exception('Connect to the fleet server to update fare settings.');
       }
@@ -479,9 +549,41 @@ class MeterController extends ChangeNotifier {
             ? null
             : fleet.normalizeBase(settings['api_url'] as String),
       );
+      if (boarded) await _startTracking();
       _activate();
+      await _saveActive();
       _sound();
       notifyListeners();
+    });
+  }
+
+  Future<void> _startTracking() async {
+    final trip = active;
+    if (trip == null || trip.fare.oneDropMmk == null) return;
+    trip.departedAt ??= DateTime.now().toUtc();
+    final token = await fleet.token;
+    if (token == null) return;
+    _tracking = ActiveTripService(settings['api_url'] as String, token, trip);
+    await _tracking!.start();
+    if (Platform.isAndroid && !_tracking!.nativeTracking) {
+      trackingWarning =
+          'Background tracking is unavailable. Keep Kilo Taxi open.';
+    } else if (Platform.isIOS &&
+        await Geolocator.checkPermission() != LocationPermission.always) {
+      trackingWarning =
+          'Background location may be limited by your iPhone permissions.';
+    } else {
+      trackingWarning = null;
+    }
+  }
+
+  Future<void> _saveActive() async {
+    final trip = active;
+    if (trip == null) return;
+    await store.write('active_trip_v5', {
+      'trip': trip.toJson(includePoints: true),
+      'running': running,
+      'saved_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
 
@@ -539,7 +641,9 @@ class MeterController extends ChangeNotifier {
     if (active?.boarded != false) await _permission();
     await _serial(() async {
       if (active == null || running) return;
+      if (active!.boarded && _tracking == null) await _startTracking();
       _activate();
+      await _saveActive();
       _sound();
       notifyListeners();
     });
@@ -572,12 +676,6 @@ class MeterController extends ChangeNotifier {
         accuracy: LocationAccuracy.high,
         distanceFilter: 0,
         intervalDuration: const Duration(seconds: 5),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Kilo Taxi trip',
-          notificationText: 'Location is used to calculate your fare.',
-          setOngoing: true,
-          enableWakeLock: true,
-        ),
       );
     } else if (Platform.isIOS) {
       locationSettings = AppleSettings(
@@ -633,6 +731,7 @@ class MeterController extends ChangeNotifier {
             gpsStatus = 'Waiting for GPS';
             speedKph = null;
           }
+          await _saveActive();
           notifyListeners();
         }).catchError((Object error) {
           gpsStatus = 'Local storage unavailable';
@@ -649,7 +748,9 @@ class MeterController extends ChangeNotifier {
       _advance(DateTime.now().toUtc());
       _timer?.cancel();
       active!.boarded = true;
+      await _startTracking();
       _activate();
+      await _saveActive();
       _sound();
       notifyListeners();
     });
@@ -666,6 +767,7 @@ class MeterController extends ChangeNotifier {
     active!.waitingDuringTrip = true;
     await _stopSources();
     _activate();
+    await _saveActive();
     _sound();
     notifyListeners();
   });
@@ -678,6 +780,7 @@ class MeterController extends ChangeNotifier {
       await _stopSources();
       active!.waitingDuringTrip = false;
       _activate();
+      await _saveActive();
       _sound();
       notifyListeners();
     });
@@ -736,6 +839,12 @@ class MeterController extends ChangeNotifier {
       }
     }
     _updateMapPosition(position);
+    _tracking?.position(
+      position.latitude,
+      position.longitude,
+      position.accuracy,
+      time,
+    );
     speedKph = position.speed >= 0 ? position.speed * 3.6 : inferredSpeed;
     _lastPosition = position;
     _lastFixAt = now;
@@ -837,24 +946,51 @@ class MeterController extends ChangeNotifier {
     running = false;
     await _stopSources();
     gpsStatus = 'Paused';
+    await _saveActive();
     unawaited(requestMapLocation(requestPermission: false));
     _sound();
     notifyListeners();
   });
 
-  Future<void> addCharge(String label, int amount) => _serial(() async {
-    if (active == null || amount <= 0 || label.trim().isEmpty) return;
-    if (active!.extras.length >= 50) {
-      throw Exception('A trip can contain up to 50 extra charges.');
-    }
-    active!.extras.add({'label': label.trim(), 'amount': amount});
-    notifyListeners();
-  });
+  Future<void> oneDrop() =>
+      addCharge('OneDrop', active?.fare.oneDropMmk ?? 500, type: 'one_drop');
+
+  Future<void> addCharge(String label, int amount, {String type = 'extra'}) =>
+      _serial(() async {
+        if (active == null || amount < 0 || label.trim().isEmpty) return;
+        if (active!.extras.length >= 1000) {
+          throw Exception('A trip can contain up to 1,000 extra charges.');
+        }
+        active!.extras.add({'label': label.trim(), 'amount': amount});
+        final fix = currentPosition ?? _lastPosition;
+        final now = DateTime.now().toUtc();
+        final fresh =
+            fix != null &&
+            fix.accuracy <= maximumGpsAccuracyMeters &&
+            now.difference(fix.timestamp.toUtc()).inSeconds.abs() <= 20;
+        active!.chargeEvents.add({
+          'event_id': const Uuid().v4(),
+          'type': type,
+          'label': label.trim(),
+          'amount_mmk': amount,
+          'occurred_at': now.toIso8601String(),
+          'latitude': fresh ? fix.latitude : null,
+          'longitude': fresh ? fix.longitude : null,
+          'accuracy_m': fix?.accuracy,
+          'fix_status': fresh ? 'valid' : (fix == null ? 'missing' : 'stale'),
+        });
+        await _saveActive();
+        if (_tracking != null) unawaited(_tracking!.sync());
+        notifyListeners();
+      });
 
   Future<void> removeCharge(int index) => _serial(() async {
     final trip = active;
     if (trip == null || index < 0 || index >= trip.extras.length) return;
     trip.extras.removeAt(index);
+    if (index < trip.chargeEvents.length) trip.chargeEvents.removeAt(index);
+    await _saveActive();
+    if (_tracking != null) unawaited(_tracking!.sync());
     notifyListeners();
   });
 
@@ -919,7 +1055,11 @@ class MeterController extends ChangeNotifier {
     running = false;
     await _stopSources();
     trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
+    trip.liveSamples.addAll(await _tracking?.stop() ?? []);
+    _tracking = null;
+    trackingWarning = null;
     active = null;
+    await store.remove('active_trip_v5');
     await _resolveLocalities(trip);
     _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
@@ -939,7 +1079,11 @@ class MeterController extends ChangeNotifier {
     await _stopSources();
     trip.status = TripStatus.cancelled;
     trip.endedAt = now.isBefore(trip.startedAt) ? trip.startedAt : now;
+    trip.liveSamples.addAll(await _tracking?.stop() ?? []);
+    _tracking = null;
+    trackingWarning = null;
     active = null;
+    await store.remove('active_trip_v5');
     await _resolveLocalities(trip);
     _queueFinishedTrip(trip);
     gpsStatus = 'GPS idle';
@@ -1110,6 +1254,8 @@ class MeterController extends ChangeNotifier {
       'paired_driver_id': driver['id'],
       'driver_name': driver['name'],
       'phone': driver['phone'] ?? '',
+      'address': driver['address'],
+      'car_type': driver['car_type'],
       'vehicle_model': driver['vehicle_model'],
       'registration': driver['registration'],
       'hotline': config['hotline'],

@@ -1,11 +1,13 @@
 <?php
 
-use App\Http\Controllers\AdminFleetController;
 use App\Http\Controllers\AdminAccountController;
+use App\Http\Controllers\AdminFleetController;
+use App\Http\Controllers\AdminLiveTripController;
+use App\Http\Controllers\DriverActiveTripController;
 use App\Http\Controllers\DriverFleetController;
 use App\Http\Controllers\DriverPhotoController;
-use App\Http\Controllers\FleetAuthController;
 use App\Http\Controllers\FareTimeRuleController;
+use App\Http\Controllers\FleetAuthController;
 use App\Http\Controllers\FleetToolsController;
 use App\Http\Controllers\TripRouteController;
 use App\Http\Middleware\FleetAccess;
@@ -26,6 +28,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/accounts', [AdminAccountController::class, 'store']);
         Route::patch('/accounts/{admin}', [AdminAccountController::class, 'update']);
         Route::delete('/accounts/{admin}', [AdminAccountController::class, 'destroy']);
+        Route::get('/live-trips', [AdminLiveTripController::class, 'index']);
+        Route::get('/live-trips/{activeTrip}/route', [AdminLiveTripController::class, 'route']);
         Route::get('/overview', [AdminFleetController::class, 'overview']);
         Route::get('/drivers', [AdminFleetController::class, 'drivers']);
         Route::post('/drivers', [AdminFleetController::class, 'createDriver']);
@@ -66,6 +70,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/config', [DriverFleetController::class, 'config']);
         Route::get('/photo', [DriverPhotoController::class, 'own']);
         Route::post('/logout', [FleetAuthController::class, 'logout']);
+        Route::post('/active-trips', [DriverActiveTripController::class, 'start']);
+        Route::get('/active-trips/{clientId}/samples', [DriverActiveTripController::class, 'recordedSamples'])->whereUuid('clientId');
+        Route::post('/active-trips/{clientId}/samples', [DriverActiveTripController::class, 'samples'])->whereUuid('clientId');
+        Route::post('/active-trips/{clientId}/finish', [DriverActiveTripController::class, 'finish'])->whereUuid('clientId');
         Route::post('/trips', [DriverFleetController::class, 'submitTrip']);
         Route::get('/trips', [DriverFleetController::class, 'history']);
         Route::get('/trips/{clientId}/points', [DriverFleetController::class, 'tripPoints'])->whereUuid('clientId');

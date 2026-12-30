@@ -13,7 +13,7 @@ class Driver extends Authenticatable
 {
     use HasApiTokens, HasFactory, SoftDeletes;
 
-    protected $fillable = ['name', 'phone', 'login_phone', 'password', 'vehicle_model', 'registration', 'archived_registration', 'enabled', 'registration_pending', 'profile_photo_path', 'registration_rejected_at', 'registration_rejection_reason'];
+    protected $fillable = ['name', 'phone', 'address', 'car_type', 'login_phone', 'password', 'vehicle_model', 'registration', 'archived_registration', 'enabled', 'registration_pending', 'profile_photo_path', 'registration_rejected_at', 'registration_rejection_reason'];
 
     protected $hidden = ['password', 'login_phone', 'profile_photo_path', 'archived_registration'];
 
@@ -56,6 +56,11 @@ class Driver extends Authenticatable
     public function trips(): HasMany
     {
         return $this->hasMany(Trip::class);
+    }
+
+    public function activeTrips(): HasMany
+    {
+        return $this->hasMany(ActiveTrip::class);
     }
 
     public function wallet(): HasOne

@@ -63,6 +63,7 @@ enum KSymbol {
   pin,
   route,
   plus,
+  money,
   stop,
   history,
   logout,
@@ -213,6 +214,13 @@ class _SymbolPainter extends CustomPainter {
           ..cubicTo(3, 11, 3, 5, 9, 5)
           ..lineTo(16, 5);
         canvas.drawPath(p, paint);
+      case KSymbol.money:
+        final dollar = Path()
+          ..moveTo(18, 7)
+          ..cubicTo(8, 1, 4, 10, 12, 12)
+          ..cubicTo(21, 14, 17, 23, 6, 18);
+        canvas.drawPath(dollar, paint);
+        line(12, 2, 12, 22);
       case KSymbol.plus:
         line(12, 4, 12, 20);
         line(4, 12, 20, 12);

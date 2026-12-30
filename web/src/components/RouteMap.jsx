@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import { LocateFixed } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
+import { addChargeMarkers } from './ChargeMarkers'
 
 const empty = []
 
-export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 'gps' }) {
+export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 'gps', chargeEvents = empty }) {
   const container = useRef(null)
   const map = useRef(null)
   const routeBounds = useRef(null)
@@ -38,6 +39,7 @@ export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 
         L.circleMarker(path[0], { radius: 4, color: '#b45309' }).addTo(instance)
       }
     })
+    addChargeMarkers(instance, chargeEvents)
     const first = paths[0][0]
     const last = paths.at(-1).at(-1)
     const marker = (point, color, label) => L.circleMarker(point, {
@@ -86,7 +88,7 @@ export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 
       map.current = null
       routeBounds.current = null
     }
-  }, [hasRoute, paths, gpsSamples])
+  }, [hasRoute, paths, gpsSamples, chargeEvents])
 
   function fitRoute() {
     if (map.current && routeBounds.current) {
@@ -110,6 +112,7 @@ export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 
         <button type="button" className="button min-h-8 px-2 py-1" onClick={fitRoute}><LocateFixed size={15} /> Fit route</button>
       </div>
     </div>
+    {chargeEvents.some((event) => event.fix_status !== 'valid') && <p className="mb-2 text-xs text-muted">Some charges have no reliable GPS position.</p>}
     <div className="overflow-hidden rounded-xl border border-rule">
       <div ref={container} className="h-72 w-full"
         role="region" aria-label="Interactive recorded trip map" />

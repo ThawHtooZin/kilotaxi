@@ -319,8 +319,10 @@ class AdminFleetController extends Controller
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'phone' => [...$required, 'string', 'max:40', 'regex:/^[+0-9 ()-]+$/'],
             'password' => $partial ? ['sometimes', 'nullable', 'string', 'min:8', 'max:128'] : ['required', 'string', 'min:8', 'max:128'],
-            'vehicle_model' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'registration' => ['sometimes', 'nullable', 'string', 'max:40', Rule::unique('drivers')->ignore($driver?->id)],
+            'address' => [...$required, 'string', 'max:255'],
+            'car_type' => [...$required, Rule::in(['EV', 'Gas', 'Oil'])],
+            'vehicle_model' => [...$required, 'string', 'max:255'],
+            'registration' => [...$required, 'string', 'max:40', Rule::unique('drivers')->ignore($driver?->id)],
             'enabled' => ['sometimes', 'boolean'],
         ];
     }
@@ -335,9 +337,10 @@ class AdminFleetController extends Controller
     private function extraChargeRules(): array
     {
         return [
-            'label' => ['required', 'string', 'max:100'],
+            'label' => ['required', 'string', 'max:100', 'not_in:OneDrop'],
             'amount' => ['required', 'integer', 'min:1', 'max:10000000'],
             'enabled' => ['sometimes', 'boolean'],
+            'show_price' => ['sometimes', 'boolean'],
             'icon' => ['sometimes', Rule::in(['plus', 'passenger', 'luggage', 'airport', 'pet', 'highway', 'bridge', 'night', 'demand'])],
         ];
     }
@@ -347,6 +350,7 @@ class AdminFleetController extends Controller
         return [
             'name' => ['required', 'string', 'max:100'],
             'area' => ['sometimes', Rule::in(['city', 'outside'])],
+            'one_drop_mmk' => ['sometimes', 'integer', 'min:0', 'max:10000000'],
             'base_fare' => ['required', 'integer', 'min:0', 'max:10000000'],
             'per_km' => ['required', 'integer', 'min:0', 'max:1000000'],
             'waiting_per_minute' => ['required', 'integer', 'min:0', 'max:1000000'],

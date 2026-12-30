@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActiveTrip;
 use App\Models\Trip;
+use App\Services\ActiveTripService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Http;
 
 class TripRouteController extends Controller
 {
+    public function __construct(private ActiveTripService $trips) {}
+
     public function show(Trip $trip): JsonResponse
     {
-        $segments = $this->segments($trip->route_points ?? []);
+        $segments = $this->segments($this->trips->savedRoute($trip));
         $gps = array_map(
             fn (array $segment): array => array_map(fn (array $point): array => [$point['lat'], $point['lng']], $segment),
             $segments
@@ -25,8 +29,8 @@ class TripRouteController extends Controller
             ],
             $segment
         ), $segments);
-        $result = fn (string $mode, array $lines, ?string $reason = null): JsonResponse =>
-            response()->json(['mode' => $mode, 'segments' => $lines, 'reason' => $reason, 'gps_samples' => $samples]);
+        $result = fn (string $mode, array $lines, ?string $reason = null): JsonResponse => response()->json(['mode' => $mode, 'segments' => $lines, 'reason' => $reason, 'gps_samples' => $samples,
+            'charge_events' => ActiveTrip::where('trip_id', $trip->id)->first()?->charges()->get() ?? []]);
 
         $url = rtrim((string) config('services.osrm.url'), '/');
 
@@ -129,5 +133,4 @@ class TripRouteController extends Controller
 
         return $segments;
     }
-
 }

@@ -5,7 +5,7 @@ import { Notice, PageHeading, SearchField } from '../components/PageParts'
 import Modal from '../components/Modal'
 import DriverPhoto from '../components/DriverPhoto'
 
-const emptyDriver = { name: '', phone: '', password: '', vehicle_model: '', registration: '', enabled: true }
+const emptyDriver = { name: '', phone: '', password: '', address: '', car_type: '', vehicle_model: '', registration: '', enabled: true }
 
 async function prepareProfilePhoto(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -61,8 +61,8 @@ function ReviewRegistration({ driver, token, rejectFirst, onClose, onApprove, on
       <div className="grid gap-2 text-sm">
         <p className="text-lg font-semibold">{driver.name}</p>
         <p>Phone · {driver.phone}</p>
-        <p>Vehicle · {driver.vehicle_model || '—'}</p>
-        <p>Registration · {driver.registration || '—'}</p>
+        <p>Car Model · {driver.vehicle_model || '—'}</p>
+        <p>License Number · {driver.registration || '—'}</p>
       </div>
       {rejecting && <label className="field-label">Reason (optional)
         <textarea className="field mt-1" rows={3} maxLength={500} value={reason}
@@ -121,9 +121,15 @@ function DriverForm({ driver, token, onClose, onSave }) {
           </span>
         </label>
       </div>
-      {[['name', 'Driver name'], ['phone', 'Phone number'], ['vehicle_model', 'Vehicle model'], ['registration', 'Registration']].map(([key, label]) =>
-        <label className="field-label" key={key}>{label}{key !== 'phone' && ' (optional)'}<input className="field" value={form[key] || ''} required={key === 'phone'} maxLength={key === 'phone' || key === 'registration' ? 40 : 255}
+      {[['name', 'Driver name'], ['phone', 'Phone number'], ['address', 'Address'], ['vehicle_model', 'Car Model'], ['registration', 'License Number']].map(([key, label]) =>
+        <label className="field-label" key={key}>{label}{key === 'name' && ' (optional)'}<input className="field" value={form[key] || ''} required={key !== 'name'} maxLength={key === 'phone' || key === 'registration' ? 40 : 255}
           onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></label>)}
+      <label className="field-label">Car Type
+        <select className="field" required value={form.car_type || ''} onChange={(event) => setForm({ ...form, car_type: event.target.value })}>
+          <option value="">Choose car type</option>
+          {['EV', 'Gas', 'Oil'].map((type) => <option key={type} value={type}>{type}</option>)}
+        </select>
+      </label>
       <label className="field-label">{driver?.has_password ? 'New password (leave blank to keep)' : 'Password'}
         <input className="field" type="password" autoComplete="new-password" value={form.password}
           required={!driver?.has_password} minLength={8} maxLength={128}
@@ -149,7 +155,7 @@ export default function Drivers() {
   }
   async function save(form, photo) {
     const creating = editing === 'new'
-    const body = Object.fromEntries(['name', 'phone', 'vehicle_model', 'registration', 'enabled'].map((key) => [key, form[key]]))
+    const body = Object.fromEntries(['name', 'phone', 'address', 'car_type', 'vehicle_model', 'registration', 'enabled'].map((key) => [key, form[key]]))
     if (form.password) body.password = form.password
     let payload = body
     let method = creating ? 'POST' : 'PATCH'
@@ -207,11 +213,11 @@ export default function Drivers() {
       <Notice error={error || actionError} />
       {loading && !data ? <p className="p-6 text-muted">Loading drivers…</p> : !data?.length ? <p className="p-10 text-center text-muted">No drivers found.</p> :
         <div className="responsive-table"><table className="data-table">
-          <thead><tr><th>Driver</th><th>Vehicle</th><th>Registration</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Driver</th><th>Car Model</th><th>License Number</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{data.map((driver) => <tr key={driver.id}>
             <td data-label="Driver"><div className="flex items-center gap-3"><DriverPhoto driver={driver} token={session?.token} className="size-9" /><div><span className="font-semibold">{driver.name}</span><p className="text-xs text-muted">{driver.phone}</p></div></div></td>
-            <td data-label="Vehicle" className="text-muted"><span className="flex items-center gap-2"><CarFront size={16} />{driver.vehicle_model}</span></td>
-            <td data-label="Registration">{driver.registration}</td>
+            <td data-label="Car Model" className="text-muted"><span className="flex items-center gap-2"><CarFront size={16} />{driver.vehicle_model}</span></td>
+            <td data-label="License Number">{driver.registration}</td>
             <td data-label="Status"><span className={driver.enabled ? 'status-pill' : 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600'}>{driver.registration_pending ? 'Pending approval' : driver.registration_rejected_at ? 'Rejected' : driver.enabled ? 'Enabled' : 'Disabled'}</span></td>
             <td data-label=""><div className="flex items-center gap-2"><button className="button" onClick={() => edit(driver)}>Edit</button>
               <button className="rounded-lg border border-rule p-2.5 text-muted hover:bg-paper" aria-label={'Delete ' + driver.name} onClick={() => remove(driver)}><Trash2 size={16} /></button></div></td>

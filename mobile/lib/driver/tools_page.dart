@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/models.dart';
@@ -8,10 +7,7 @@ import '../design/kilo_ui.dart';
 import '../design/language_button.dart';
 import '../design/navigation.dart';
 import '../meter/meter_controller.dart';
-import '../screens/settings_forms.dart';
 import '../screens/earnings_screen.dart';
-import '../screens/settings_screen.dart' show PrinterScanner;
-import '../services/receipt_service.dart';
 
 String _money(num value) => NumberFormat.decimalPattern('en_US').format(value);
 
@@ -41,20 +37,20 @@ class DriverToolsPage extends StatelessWidget {
             'Earnings',
             (_) => DriverEarningsPage(controller: controller),
           ),
-          for (final name in [
-            'Driver profile',
-            'Vehicle',
-            'Fare settings',
-            'Wallet history',
+          (
+            KSymbol.driver,
+            'Profile',
+            (_) =>
+                DriverToolSection(controller: controller, section: 'Profile'),
+          ),
+          (
+            KSymbol.menu,
             'Announcements',
-            'Receipt and printer',
-            'Location settings',
-          ])
-            (
-              KSymbol.gauge,
-              name,
-              (_) => DriverToolSection(controller: controller, section: name),
+            (_) => DriverToolSection(
+              controller: controller,
+              section: 'Announcements',
             ),
+          ),
         ];
         return Center(
           child: ConstrainedBox(
@@ -172,56 +168,6 @@ class DriverToolSection extends StatelessWidget {
     required this.section,
   });
 
-  Future<void> _printer(BuildContext context) async {
-    final service = ReceiptService();
-    try {
-      await service.permission();
-      if (!context.mounted) return;
-      final device = await showDialog<DiscoveredDevice>(
-        context: context,
-        builder: (_) => const PrinterScanner(),
-      );
-      if (device == null || !context.mounted) return;
-      final values =
-          await SettingsForm.show(context, 'Printer characteristics', [
-            SettingField(
-              'printer_service',
-              'Service UUID',
-              controller.settings['printer_service'] as String? ?? '',
-              required: true,
-            ),
-            SettingField(
-              'printer_characteristic',
-              'Characteristic UUID',
-              controller.settings['printer_characteristic'] as String? ?? '',
-              required: true,
-            ),
-          ]);
-      if (values != null) {
-        await controller.updateSettings({
-          ...values,
-          'printer_device': device.id,
-          'printer_name': device.name,
-        });
-      }
-    } catch (error) {
-      if (context.mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            content: Text(error.toString()),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) => KPage(
     child: AnimatedBuilder(
@@ -229,142 +175,23 @@ class DriverToolSection extends StatelessWidget {
       builder: (context, _) {
         final settings = controller.settings;
         final notices = controller.driverTools['announcements'] as List? ?? [];
-        final wallet = controller.driverTools['wallet'] as Map? ?? {};
-        Widget line(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        Widget row(String label, dynamic value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
               Expanded(child: KText(label, color: KiloColors.muted)),
-              Flexible(child: KText(value, weight: FontWeight.w700)),
+              Flexible(
+                child: KText(
+                  value?.toString().isNotEmpty == true ? value.toString() : '—',
+                  weight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         );
-        final content = <Widget>[];
-        switch (section) {
-          case 'Driver profile':
-            content.addAll([
-              line('Driver', settings['driver_name']?.toString() ?? '—'),
-              line('Phone number', settings['phone']?.toString() ?? '—'),
-            ]);
-          case 'Vehicle':
-            content.addAll([
-              line(
-                'Vehicle model',
-                settings['vehicle_model']?.toString() ?? '—',
-              ),
-              line('Registration', settings['registration']?.toString() ?? '—'),
-            ]);
-          case 'Fare settings':
-            content.addAll([
-              for (final fare in controller.fares) ...[
-                KText(
-                  '${fare.area == 'outside' ? 'Outside city' : 'City'} · ${fare.name}',
-                  weight: FontWeight.w700,
-                ),
-                line('Base fare', '${_money(fare.baseFare)} MMK'),
-                line('Distance', '${_money(fare.perKm)} MMK / km'),
-                if (fare.usesWaitingMinutes && fare.waitingFreeMinutes != null)
-                  line('Free waiting time', '${fare.waitingFreeMinutes} min'),
-                line(
-                  'Waiting',
-                  fare.usesWaitingMinutes
-                      ? '${_money(fare.waitingPerMinute!)} MMK / min'
-                      : '${_money(fare.waitingBlockAmount ?? 0)} MMK / ${fare.waitingBlockMinutes ?? 0} min',
-                ),
-                const SizedBox(height: 12),
-              ],
-            ]);
-          case 'Wallet history':
-            content.addAll([
-              line('Balance', '${_money(wallet['balance'] as num? ?? 0)} MMK'),
-              for (final entry in wallet['entries'] as List? ?? [])
-                line(
-                  '${entry['reason']} · ${_date(entry['created_at'])}',
-                  '${_money(entry['amount'] as num)} MMK',
-                ),
-            ]);
-          case 'Announcements':
-            content.addAll([
-              if (notices.isEmpty)
-                const KText('No announcements yet.', color: KiloColors.muted),
-              for (final notice in notices) ...[
-                KText(
-                  notice['title'] as String,
-                  size: 19,
-                  weight: FontWeight.w700,
-                ),
-                KText(
-                  _date(notice['created_at']),
-                  color: KiloColors.muted,
-                  size: 12,
-                ),
-                const SizedBox(height: 6),
-                KText(notice['message'] as String),
-                if (notice['read_at'] == null) ...[
-                  const SizedBox(height: 8),
-                  KButton(
-                    'Mark as read',
-                    onTap: () =>
-                        controller.readAnnouncement(intValue(notice['id'])),
-                  ),
-                ],
-                const SizedBox(height: 18),
-              ],
-            ]);
-          case 'Language':
-            for (final (code, label) in [('en', 'English'), ('my', 'မြန်မာ')]) {
-              content.add(
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: KButton(
-                    label,
-                    color: settings['language'] == code
-                        ? KiloColors.amber
-                        : KiloColors.raised,
-                    foreground: settings['language'] == code
-                        ? KiloColors.ink
-                        : KiloColors.text,
-                    onTap: () => controller.updateSettings({'language': code}),
-                  ),
-                ),
-              );
-            }
-          case 'Receipt and printer':
-            content.addAll([
-              line('Printer', settings['printer_name']?.toString() ?? '—'),
-              KButton('Select printer', onTap: () => _printer(context)),
-              const SizedBox(height: 10),
-              KButton(
-                'Receipt settings',
-                onTap: () async {
-                  final values =
-                      await SettingsForm.show(context, 'Receipt settings', [
-                        SettingField(
-                          'receipt_header',
-                          'Receipt header',
-                          settings['receipt_header'] as String? ?? '',
-                        ),
-                        SettingField(
-                          'receipt_footer',
-                          'Receipt footer',
-                          settings['receipt_footer'] as String? ?? '',
-                        ),
-                      ]);
-                  if (values != null) await controller.updateSettings(values);
-                },
-              ),
-            ]);
-          case 'Location settings':
-            content.add(
-              KButton(
-                'Open location settings',
-                onTap: controller.openMapLocationSettings,
-              ),
-            );
-        }
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 540),
+            constraints: const BoxConstraints(maxWidth: 600),
             child: ListView(
               padding: const EdgeInsets.all(22),
               children: [
@@ -379,15 +206,63 @@ class DriverToolSection extends StatelessWidget {
                     LanguageButton(controller: controller),
                   ],
                 ),
-                const SizedBox(height: 22),
-                KText(section, size: 30, weight: FontWeight.w800),
-                const SizedBox(height: 18),
-                if (section == 'Wallet history' || section == 'Announcements')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: KButton('Refresh', onTap: controller.refreshTools),
+                const SizedBox(height: 24),
+                KText(section, size: 32, weight: FontWeight.w800),
+                const SizedBox(height: 20),
+                if (section == 'Profile') ...[
+                  Center(
+                    child: CircleAvatar(
+                      radius: 52,
+                      backgroundColor: KiloColors.raised,
+                      backgroundImage: controller.driverPhoto == null
+                          ? null
+                          : MemoryImage(controller.driverPhoto!),
+                      child: controller.driverPhoto == null
+                          ? const KIcon(
+                              KSymbol.driver,
+                              size: 42,
+                              color: KiloColors.amber,
+                            )
+                          : null,
+                    ),
                   ),
-                ...content,
+                  const SizedBox(height: 18),
+                  KText(
+                    settings['driver_name']?.toString() ?? 'Driver',
+                    size: 24,
+                    weight: FontWeight.w800,
+                  ),
+                  row('Phone number', settings['phone']),
+                  row('Address', settings['address']),
+                  const Divider(),
+                  const KText(
+                    'Vehicle information',
+                    size: 20,
+                    weight: FontWeight.w700,
+                  ),
+                  row('Car Model', settings['vehicle_model']),
+                  row('Car Type', settings['car_type']),
+                  row('License Number', settings['registration']),
+                ],
+                if (section == 'Announcements') ...[
+                  KButton('Refresh', onTap: controller.refreshTools),
+                  const SizedBox(height: 12),
+                  for (final notice in notices) ...[
+                    KText(
+                      notice['title']?.toString() ?? '',
+                      size: 19,
+                      weight: FontWeight.w700,
+                    ),
+                    KText(notice['message']?.toString() ?? ''),
+                    if (notice['read_at'] == null)
+                      KButton(
+                        'Mark as read',
+                        onTap: () =>
+                            controller.readAnnouncement(intValue(notice['id'])),
+                      ),
+                    const Divider(),
+                  ],
+                ],
               ],
             ),
           ),
@@ -395,13 +270,6 @@ class DriverToolSection extends StatelessWidget {
       },
     ),
   );
-
-  static String _date(dynamic value) {
-    final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null
-        ? '—'
-        : DateFormat('dd MMM yyyy').format(date.toLocal());
-  }
 }
 
 class FarePickerPage extends StatelessWidget {
