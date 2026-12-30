@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CarFront, Plus, Trash2 } from 'lucide-react'
 import { useFleet, useFleetResource } from '../lib/FleetContext'
 import { Notice, PageHeading, SearchField } from '../components/PageParts'
 import Modal from '../components/Modal'
-import { initials } from '../components/TripTable'
-import { fetchDriverPhoto } from '../lib/api'
+import DriverPhoto from '../components/DriverPhoto'
 
 const emptyDriver = { name: '', phone: '', password: '', vehicle_model: '', registration: '', enabled: true }
 
@@ -35,32 +34,6 @@ async function prepareProfilePhoto(file) {
     }
     throw new Error('Could not reduce the photo size. Choose a smaller image.')
   } finally { image.close() }
-}
-
-function DriverPhoto({ driver, token, file, className = 'size-12', large = false }) {
-  const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const abort = new AbortController()
-    let objectUrl
-    setUrl('')
-    setFailed(false)
-    async function load() {
-      try {
-        const blob = file || (driver?.has_profile_photo && token
-          ? await fetchDriverPhoto(driver.id, token, abort.signal) : null)
-        if (!blob || abort.signal.aborted) return
-        objectUrl = URL.createObjectURL(blob)
-        setUrl(objectUrl)
-      } catch { if (!abort.signal.aborted) setFailed(true) }
-    }
-    void load()
-    return () => { abort.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [driver?.id, driver?.has_profile_photo, token, file])
-  return url
-    ? <img src={url} alt="Driver profile" onError={() => { setUrl(''); setFailed(true) }} className={className + ' shrink-0 rounded-xl ' + (large ? 'bg-paper object-contain' : 'object-cover')} />
-    : failed && large ? <span className={className + ' grid place-items-center rounded-xl bg-pale text-sm text-red-700'}>Photo could not be loaded.</span>
-    : <span className={className + ' grid shrink-0 place-items-center rounded-xl bg-pale text-xs font-bold text-forest-dark'}>{initials(driver?.name || 'Driver')}</span>
 }
 
 function ReviewRegistration({ driver, token, rejectFirst, onClose, onApprove, onReject }) {

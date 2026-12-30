@@ -1,13 +1,14 @@
 import Modal from './Modal'
 import { dateTime, km, money } from './TripTable'
 import RouteMap from './RouteMap'
+import DriverPhoto from './DriverPhoto'
 import { useFleetResource } from '../lib/FleetContext'
 
 export default function TripDetail({ trip, onClose }) {
   const route = useFleetResource('/admin/trips/' + trip.id + '/route')
   const rows = [
     ['Status', trip.status === 'cancelled' ? 'Cancelled' : 'Completed'],
-    ['Driver', trip.driver?.name || trip.driver_name || '—'], ['Vehicle', trip.driver?.registration || trip.driver_registration || '—'],
+    ['Vehicle', trip.driver?.registration || trip.driver_registration || '—'],
     ['Started', dateTime(trip.started_at)], ['Ended', dateTime(trip.ended_at)],
     ['Distance', km(trip.distance_m) + ' km'], ['Active time', Math.round(trip.active_seconds / 60) + ' min'],
     ['Waiting time', Math.round(trip.waiting_seconds / 60) + ' min'],
@@ -21,6 +22,11 @@ export default function TripDetail({ trip, onClose }) {
     ]),
   ]
   return <Modal title="Trip details" subtitle={trip.status === 'cancelled' ? 'Cancelled journey' : 'Submitted journey record'} onClose={onClose} wide>
+    <div className="mb-5 flex items-center gap-3 rounded-xl border border-rule bg-paper p-3">
+      <DriverPhoto driver={trip.driver} className="size-14" />
+      <div><p className="text-xs text-muted">Driver</p>
+        <p className="font-semibold">{trip.driver?.name || trip.driver_name || 'Unknown driver'}</p></div>
+    </div>
     <section className="mb-5">
       <h3 className="mb-2 font-semibold">Recorded route</h3>
       {route.loading ? <p className="text-sm text-muted">Loading route…</p>

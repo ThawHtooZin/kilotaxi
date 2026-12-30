@@ -43,6 +43,21 @@ class DriverProfilePhotoTest extends TestCase
         Storage::disk('local')->assertExists($newPath);
         Storage::disk('local')->assertMissing($oldPath);
         $this->get('/api/v1/admin/drivers/'.$id.'/photo', $headers)->assertOk();
+
+        $trip = Driver::findOrFail($id)->trips()->create([
+            'client_id' => (string) \Illuminate\Support\Str::uuid(),
+            'started_at' => now()->subMinutes(10), 'ended_at' => now(),
+            'distance_m' => 1000, 'active_seconds' => 600, 'waiting_seconds' => 0,
+            'total_mmk' => 2000, 'breakdown' => [], 'extras' => [],
+            'fare_snapshot' => [], 'route_points' => [], 'status' => 'completed',
+        ]);
+        $this->getJson('/api/v1/admin/trips/'.$trip->id, $headers)
+            ->assertOk()->assertJsonPath('driver.has_profile_photo', true)
+            ->assertJsonMissingPath('driver.profile_photo_path');
+        $this->getJson('/api/v1/admin/trips', $headers)
+            ->assertOk()->assertJsonPath('data.0.driver.has_profile_photo', true)
+            ->assertJsonMissingPath('data.0.driver.profile_photo_path');
+
     }
 
     public function test_registration_requires_a_photo_and_keeps_it_private(): void

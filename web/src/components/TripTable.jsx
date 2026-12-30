@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react'
+import DriverPhoto from './DriverPhoto'
 
 export const money = (amount) => new Intl.NumberFormat('en-US').format(Number(amount) || 0)
 export const km = (metres) => ((Number(metres) || 0) / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })
@@ -12,7 +13,7 @@ export default function TripTable({ trips, onSelect }) {
       <thead><tr><th>Driver</th><th>Vehicle</th><th>Ended</th><th>Distance</th><th>Fare</th><th>Status</th><th><span className="sr-only">Details</span></th></tr></thead>
       <tbody>{trips.map((trip) => <tr key={trip.id}>
         <td data-label="Driver"><div className="flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-pale text-xs font-bold text-forest-dark">{initials(trip.driver?.name || trip.driver_name)}</span>
+          <DriverPhoto driver={trip.driver} className="size-9" />
           <span className="font-semibold">{trip.driver?.name || trip.driver_name || 'Driver'}</span>
         </div></td>
         <td data-label="Vehicle" className="text-muted">{trip.driver?.registration || trip.driver_registration || '—'}</td>

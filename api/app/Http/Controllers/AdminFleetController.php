@@ -44,7 +44,7 @@ class AdminFleetController extends Controller
                 'driver_count' => Driver::count(),
             ],
             'daily' => $daily,
-            'recent_trips' => (clone $query)->with('driver:id,name,registration,archived_registration')->latest('ended_at')->limit(6)->get(),
+            'recent_trips' => (clone $query)->with('driver:id,name,registration,archived_registration,profile_photo_path')->latest('ended_at')->limit(6)->get(),
         ]);
     }
 
@@ -236,7 +236,7 @@ class AdminFleetController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
         $search = $data['search'] ?? '';
-        $trips = Trip::query()->with('driver:id,name,registration,archived_registration')
+        $trips = Trip::query()->with('driver:id,name,registration,archived_registration,profile_photo_path')
             ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($data['from'] ?? null, fn ($query, $date) => $query->where('ended_at', '>=', CarbonImmutable::parse($date, 'Asia/Yangon')->utc()))
             ->when($data['to'] ?? null, fn ($query, $date) => $query->where('ended_at', '<', CarbonImmutable::parse($date, 'Asia/Yangon')->addDay()->utc()))
@@ -253,7 +253,7 @@ class AdminFleetController extends Controller
 
     public function trip(Trip $trip): JsonResponse
     {
-        return response()->json($trip->load('driver:id,name,registration,archived_registration')->makeVisible('route_points'));
+        return response()->json($trip->load('driver:id,name,registration,archived_registration,profile_photo_path')->makeVisible('route_points'));
     }
 
     public function fares(): JsonResponse

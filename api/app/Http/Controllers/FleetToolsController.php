@@ -13,9 +13,10 @@ class FleetToolsController extends Controller
     public function wallets(Request $request): JsonResponse
     {
         $driverId = $request->validate(['driver_id' => ['nullable', 'integer', 'exists:drivers,id']])['driver_id'] ?? null;
-        $balances = Driver::query()->with('wallet')->orderBy('name')->get(['id', 'name', 'registration'])
+        $balances = Driver::query()->with('wallet')->orderBy('name')->get(['id', 'name', 'registration', 'profile_photo_path'])
             ->map(fn ($driver) => [
                 ...$driver->only(['id', 'name', 'registration']),
+                'has_profile_photo' => $driver->has_profile_photo,
                 'wallet_id' => $driver->wallet?->id,
                 'currency' => $driver->wallet?->currency ?? 'MMK',
                 'balance' => (int) DB::table('wallet_entries')->where('driver_id', $driver->id)->sum('amount'),

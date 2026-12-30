@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useFleet, useFleetResource } from '../lib/FleetContext'
 import { Notice, PageHeading } from '../components/PageParts'
+import DriverPhoto from '../components/DriverPhoto'
 import { money, dateTime } from '../components/TripTable'
 
 function Wallets() {
@@ -34,7 +35,10 @@ function Wallets() {
       <button className="button-primary" disabled={busy || !driver}>Record adjustment</button>
     </form>
     <div className="responsive-table"><table className="data-table"><thead><tr><th>Date</th><th>Driver</th><th>Reason</th><th>Amount</th></tr></thead>
-      <tbody>{data?.entries.map(e => <tr key={e.id}><td data-label="Date">{dateTime(e.created_at)}</td><td data-label="Driver">{data.drivers.find(d => d.id === e.driver_id)?.name || e.driver_name || (e.driver_id ? '#' + e.driver_id : 'Deleted driver')}</td>
+      <tbody>{data?.entries.map(e => <tr key={e.id}><td data-label="Date">{dateTime(e.created_at)}</td><td data-label="Driver"><div className="flex items-center gap-2">
+          <DriverPhoto driver={data.drivers.find(d => d.id === e.driver_id)} className="size-8" />
+          {data.drivers.find(d => d.id === e.driver_id)?.name || e.driver_name || (e.driver_id ? '#' + e.driver_id : 'Deleted driver')}
+        </div></td>
         <td data-label="Reason">{e.reason}</td><td data-label="Amount">{money(e.amount)} MMK</td></tr>)}</tbody></table></div>
     {!data?.entries.length && <p className="text-sm text-muted">No wallet entries.</p>}
   </section>
