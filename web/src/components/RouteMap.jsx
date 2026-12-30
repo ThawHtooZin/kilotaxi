@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
-import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react'
+import { LocateFixed } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 
 const empty = []
@@ -9,7 +9,6 @@ export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 
   const container = useRef(null)
   const map = useRef(null)
   const routeBounds = useRef(null)
-  const [expanded, setExpanded] = useState(false)
   const [showGps, setShowGps] = useState(false)
   const displayed = useMemo(() => showGps
     ? gpsSamples.map((segment) => segment.map((sample) => [sample.lat, sample.lng]))
@@ -109,13 +108,10 @@ export default function RouteMap({ segments = empty, gpsSamples = empty, mode = 
           {showGps ? 'Show road match' : 'Show raw GPS'}
         </button>}
         <button type="button" className="button min-h-8 px-2 py-1" onClick={fitRoute}><LocateFixed size={15} /> Fit route</button>
-        <button type="button" className="button min-h-8 px-2 py-1" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
-          {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {expanded ? 'Collapse' : 'Expand'}
-        </button>
       </div>
     </div>
     <div className="overflow-hidden rounded-xl border border-rule">
-      <div ref={container} className={expanded ? 'h-[55vh] min-h-72 w-full' : 'h-72 w-full'}
+      <div ref={container} className="h-72 w-full"
         role="region" aria-label="Interactive recorded trip map" />
     </div>
     <p className="mt-1 text-xs text-muted">Drag to pan. Use + / − or the scroll wheel to zoom.{gpsSamples.length > 0 && ' Click the map to inspect the nearest GPS point.'}</p>

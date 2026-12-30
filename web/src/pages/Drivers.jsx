@@ -233,14 +233,14 @@ export default function Drivers() {
         <SearchField value={search} onChange={setSearch} placeholder="Search name, phone or registration" /></div>
       <Notice error={error || actionError} />
       {loading && !data ? <p className="p-6 text-muted">Loading drivers…</p> : !data?.length ? <p className="p-10 text-center text-muted">No drivers found.</p> :
-        <div className="overflow-x-auto"><table className="data-table">
+        <div className="responsive-table"><table className="data-table">
           <thead><tr><th>Driver</th><th>Vehicle</th><th>Registration</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{data.map((driver) => <tr key={driver.id}>
-            <td><div className="flex items-center gap-3"><DriverPhoto driver={driver} token={session?.token} className="size-9" /><div><span className="font-semibold">{driver.name}</span><p className="text-xs text-muted">{driver.phone}</p></div></div></td>
-            <td className="text-muted"><span className="flex items-center gap-2"><CarFront size={16} />{driver.vehicle_model}</span></td>
-            <td>{driver.registration}</td>
-            <td><span className={driver.enabled ? 'status-pill' : 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600'}>{driver.registration_pending ? 'Pending approval' : driver.registration_rejected_at ? 'Rejected' : driver.enabled ? 'Enabled' : 'Disabled'}</span></td>
-            <td><div className="flex items-center gap-2"><button className="button" onClick={() => edit(driver)}>Edit</button>
+            <td data-label="Driver"><div className="flex items-center gap-3"><DriverPhoto driver={driver} token={session?.token} className="size-9" /><div><span className="font-semibold">{driver.name}</span><p className="text-xs text-muted">{driver.phone}</p></div></div></td>
+            <td data-label="Vehicle" className="text-muted"><span className="flex items-center gap-2"><CarFront size={16} />{driver.vehicle_model}</span></td>
+            <td data-label="Registration">{driver.registration}</td>
+            <td data-label="Status"><span className={driver.enabled ? 'status-pill' : 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600'}>{driver.registration_pending ? 'Pending approval' : driver.registration_rejected_at ? 'Rejected' : driver.enabled ? 'Enabled' : 'Disabled'}</span></td>
+            <td data-label=""><div className="flex items-center gap-2"><button className="button" onClick={() => edit(driver)}>Edit</button>
               <button className="rounded-lg border border-rule p-2.5 text-muted hover:bg-paper" aria-label={'Delete ' + driver.name} onClick={() => remove(driver)}><Trash2 size={16} /></button></div></td>
           </tr>)}</tbody>
         </table></div>}

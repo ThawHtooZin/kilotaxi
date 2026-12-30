@@ -33,9 +33,9 @@ function Wallets() {
       <label className="field-label sm:col-span-2">Reason<input className="field" required maxLength={255} value={reason} onChange={e => setReason(e.target.value)} /></label>
       <button className="button-primary" disabled={busy || !driver}>Record adjustment</button>
     </form>
-    <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Date</th><th>Driver</th><th>Reason</th><th>Amount</th></tr></thead>
-      <tbody>{data?.entries.map(e => <tr key={e.id}><td>{dateTime(e.created_at)}</td><td>{data.drivers.find(d => d.id === e.driver_id)?.name || e.driver_name || (e.driver_id ? '#' + e.driver_id : 'Deleted driver')}</td>
-        <td>{e.reason}</td><td>{money(e.amount)} MMK</td></tr>)}</tbody></table></div>
+    <div className="responsive-table"><table className="data-table"><thead><tr><th>Date</th><th>Driver</th><th>Reason</th><th>Amount</th></tr></thead>
+      <tbody>{data?.entries.map(e => <tr key={e.id}><td data-label="Date">{dateTime(e.created_at)}</td><td data-label="Driver">{data.drivers.find(d => d.id === e.driver_id)?.name || e.driver_name || (e.driver_id ? '#' + e.driver_id : 'Deleted driver')}</td>
+        <td data-label="Reason">{e.reason}</td><td data-label="Amount">{money(e.amount)} MMK</td></tr>)}</tbody></table></div>
     {!data?.entries.length && <p className="text-sm text-muted">No wallet entries.</p>}
   </section>
 }

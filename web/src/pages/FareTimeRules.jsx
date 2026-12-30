@@ -64,12 +64,12 @@ export default function FareTimeRules() {
       <button className="button" onClick={() => setEditing('new')}><Plus size={16} /> Add time rule</button>
     </div>
     <Notice error={error || actionError} />
-    {data?.length ? <div className="overflow-x-auto"><table className="data-table">
+    {data?.length ? <div className="responsive-table"><table className="data-table">
       <thead><tr><th>Rule</th><th>Time range</th><th>Extra charge</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{data.map((rule) => <tr key={rule.id}><td className="font-semibold">{rule.name}</td>
-        <td>{clock(rule.start_minute)} – {clock(rule.end_minute)} {rule.end_minute < rule.start_minute && <span className="text-xs text-muted">(+1 day)</span>}</td>
-        <td>+{money(rule.amount)} MMK</td><td>{rule.enabled ? 'Enabled' : 'Disabled'}</td>
-        <td><div className="flex gap-2"><button className="button" aria-label={'Edit ' + rule.name} onClick={() => setEditing(rule)}><Pencil size={15} /></button>
+      <tbody>{data.map((rule) => <tr key={rule.id}><td data-label="Rule" className="font-semibold">{rule.name}</td>
+        <td data-label="Time range">{clock(rule.start_minute)} – {clock(rule.end_minute)} {rule.end_minute < rule.start_minute && <span className="text-xs text-muted">(+1 day)</span>}</td>
+        <td data-label="Extra charge">+{money(rule.amount)} MMK</td><td data-label="Status">{rule.enabled ? 'Enabled' : 'Disabled'}</td>
+        <td data-label=""><div className="flex gap-2"><button className="button" aria-label={'Edit ' + rule.name} onClick={() => setEditing(rule)}><Pencil size={15} /></button>
           <button className="button" aria-label={'Delete ' + rule.name} onClick={() => remove(rule)}><Trash2 size={15} /></button></div></td>
       </tr>)}</tbody>
     </table></div> : <p className="px-6 pb-6 text-sm text-muted">No time rules configured.</p>}

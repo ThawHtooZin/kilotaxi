@@ -20,7 +20,7 @@ export default function Trips() {
         <h2 className="text-xl font-semibold tracking-tight">Trip history</h2>
         <SearchField value={search} onChange={(value) => { setSearch(value); setPage(1) }} placeholder="Search driver or vehicle" />
       </div>
-      <div className="flex flex-wrap gap-3 px-5 pb-5 sm:px-6">
+      <div className="trip-filters flex flex-wrap gap-3 px-5 pb-5 sm:px-6">
         <label className="field-label">Status<select className="field" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
           <option value="">All</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
         </select></label>

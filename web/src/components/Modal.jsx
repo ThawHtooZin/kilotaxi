@@ -36,8 +36,8 @@ export default function Modal({ title, subtitle, onClose, children, wide = false
   }, [])
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section ref={panel} role="dialog" aria-modal="true" aria-label={title} className={`panel max-h-[90vh] w-full overflow-y-auto p-6 shadow-xl ${wide ? 'max-w-4xl' : 'max-w-lg'}`}>
+    <div className="dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <section ref={panel} role="dialog" aria-modal="true" aria-label={title} className={`dialog-panel panel max-h-[90vh] w-full overflow-y-auto p-6 shadow-xl ${wide ? 'max-w-4xl' : 'max-w-lg'}`}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-semibold tracking-tight">{title}</h2>

@@ -79,17 +79,17 @@ export default function AdminAccounts() {
       </div>
       <Notice error={error || actionError} />
       {loading && !data ? <p className="p-6 text-muted">Loading accounts…</p> :
-        <div className="overflow-x-auto"><table className="data-table">
+        <div className="responsive-table"><table className="data-table">
           <thead><tr><th>Admin</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{data?.map((account) => <tr key={account.id}>
-            <td><div className="flex items-center gap-3">
+            <td data-label="Admin"><div className="flex items-center gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-pale text-xs font-bold text-forest-dark">{initials(account.name)}</span>
               <div><p className="font-semibold">{account.name} {isSelf(account) && <span className="text-xs text-muted">(You)</span>}</p>
                 <p className="text-sm text-muted">{account.email}</p></div>
             </div></td>
-            <td><span className={account.admin_enabled ? 'status-pill' : 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600'}>
+            <td data-label="Status"><span className={account.admin_enabled ? 'status-pill' : 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600'}>
               {account.admin_enabled ? 'Enabled' : 'Disabled'}</span></td>
-            <td><div className="flex items-center gap-2">
+            <td data-label=""><div className="flex items-center gap-2">
               <button className="button" onClick={() => setEditing(account)}>Edit</button>
               {!isSelf(account) && <>
                 <button className="button" disabled={busyId === account.id} onClick={() => action(account)}>{account.admin_enabled ? 'Disable' : 'Enable'}</button>
