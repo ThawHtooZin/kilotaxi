@@ -16,23 +16,35 @@ class TripRouteController extends Controller
             fn (array $segment): array => array_map(fn (array $point): array => [$point['lat'], $point['lng']], $segment),
             $segments
         );
+        $samples = array_map(fn (array $segment): array => array_map(
+            fn (array $point): array => [
+                'lat' => $point['lat'],
+                'lng' => $point['lng'],
+                'timestamp' => $point['timestamp'],
+                'accuracy' => $point['recorded_accuracy'],
+            ],
+            $segment
+        ), $segments);
+        $result = fn (string $mode, array $lines, ?string $reason = null): JsonResponse =>
+            response()->json(['mode' => $mode, 'segments' => $lines, 'reason' => $reason, 'gps_samples' => $samples]);
+
         $url = rtrim((string) config('services.osrm.url'), '/');
 
         if ($url === '' || $segments === []) {
-            return $this->result('gps', $gps, $url === '' ? 'matching_not_configured' : 'no_points');
+            return $result('gps', $gps, $url === '' ? 'matching_not_configured' : 'no_points');
         }
 
         $chunks = [];
         foreach ($segments as $segment) {
             if (count($segment) < 2) {
-                return $this->result('gps', $gps, 'insufficient_points');
+                return $result('gps', $gps, 'insufficient_points');
             }
             for ($offset = 0; $offset < count($segment) - 1; $offset += 99) {
                 $chunks[] = array_slice($segment, $offset, 100);
             }
         }
         if (count($chunks) > 20) {
-            return $this->result('gps', $gps, 'trace_too_long');
+            return $result('gps', $gps, 'trace_too_long');
         }
 
         $roads = [];
@@ -40,7 +52,7 @@ class TripRouteController extends Controller
         foreach ($chunks as $chunk) {
             $remaining = (int) ceil($deadline - microtime(true));
             if ($remaining <= 0) {
-                return $this->result('gps', $gps, 'matching_timeout');
+                return $result('gps', $gps, 'matching_timeout');
             }
             $coordinates = implode(';', array_map(
                 fn (array $point): string => sprintf('%.6F,%.6F', $point['lng'], $point['lat']),
@@ -56,26 +68,26 @@ class TripRouteController extends Controller
                         'overview' => 'full',
                     ]);
             } catch (ConnectionException) {
-                return $this->result('gps', $gps, 'matching_unavailable');
+                return $result('gps', $gps, 'matching_unavailable');
             }
 
             if (! $response->successful() || $response->json('code') !== 'Ok') {
-                return $this->result('gps', $gps, 'matching_unavailable');
+                return $result('gps', $gps, 'matching_unavailable');
             }
             $matches = $response->json('matchings');
             if (! is_array($matches) || $matches === []) {
-                return $this->result('gps', $gps, 'no_match');
+                return $result('gps', $gps, 'no_match');
             }
             foreach ($matches as $match) {
                 $coordinates = $match['geometry']['coordinates'] ?? [];
                 if (($match['confidence'] ?? 0) < 0.5 || ! is_array($coordinates) || count($coordinates) < 2) {
-                    return $this->result('gps', $gps, 'no_match');
+                    return $result('gps', $gps, 'no_match');
                 }
                 $road = [];
                 foreach ($coordinates as $coordinate) {
                     if (! is_array($coordinate) || count($coordinate) < 2 ||
                         ! is_numeric($coordinate[0]) || ! is_numeric($coordinate[1])) {
-                        return $this->result('gps', $gps, 'no_match');
+                        return $result('gps', $gps, 'no_match');
                     }
                     $road[] = [(float) $coordinate[1], (float) $coordinate[0]];
                 }
@@ -83,7 +95,7 @@ class TripRouteController extends Controller
             }
         }
 
-        return $this->result('road', $roads);
+        return $result('road', $roads);
     }
 
     private function segments(array $points): array
@@ -110,6 +122,7 @@ class TripRouteController extends Controller
                 'lng' => (float) $point['lng'],
                 'timestamp' => $timestamp,
                 'accuracy' => max(1, min(50, (int) ($point['accuracy'] ?? 10))),
+                'recorded_accuracy' => isset($point['accuracy']) && is_numeric($point['accuracy']) ? (float) $point['accuracy'] : null,
             ];
             $previous = $timestamp;
         }
@@ -117,8 +130,4 @@ class TripRouteController extends Controller
         return $segments;
     }
 
-    private function result(string $mode, array $segments, ?string $reason = null): JsonResponse
-    {
-        return response()->json(compact('mode', 'segments', 'reason'));
-    }
 }

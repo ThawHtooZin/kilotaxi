@@ -55,7 +55,10 @@ class TripRouteTest extends TestCase
         $this->getJson($path, $this->adminHeaders())
             ->assertOk()->assertJsonPath('mode', 'gps')
             ->assertJsonPath('reason', 'matching_not_configured')
-            ->assertJsonCount(2, 'segments');
+            ->assertJsonCount(2, 'segments')
+            ->assertJsonCount(2, 'gps_samples')
+            ->assertJsonPath('gps_samples.0.0.accuracy', 8)
+            ->assertJsonPath('gps_samples.0.0.timestamp', strtotime('2026-12-20T01:00:00Z'));
         Http::assertNothingSent();
     }
 
@@ -79,7 +82,8 @@ class TripRouteTest extends TestCase
 
         $this->getJson($path, $headers)->assertOk()->assertJsonPath('mode', 'road')
             ->assertJsonPath('segments.0.0.0', 16.8)
-            ->assertJsonPath('segments.0.0.1', 96.15);
+            ->assertJsonPath('segments.0.0.1', 96.15)
+            ->assertJsonPath('gps_samples.0.1.lng', 96.16);
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/match/v1/driving/'));
 
         $failed = true;

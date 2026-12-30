@@ -20,16 +20,16 @@ export default function TripDetail({ trip, onClose }) {
     ...(trip.breakdown?.time_mmk ? [['Time charges', money(trip.breakdown.time_mmk) + ' MMK']] : []),
     ]),
   ]
-  return <Modal title="Trip details" subtitle={trip.status === 'cancelled' ? 'Cancelled journey' : 'Submitted journey record'} onClose={onClose}>
+  return <Modal title="Trip details" subtitle={trip.status === 'cancelled' ? 'Cancelled journey' : 'Submitted journey record'} onClose={onClose} wide>
     <section className="mb-5">
       <h3 className="mb-2 font-semibold">Recorded route</h3>
       {route.loading ? <p className="text-sm text-muted">Loading route…</p>
         : route.error ? <p className="text-sm text-muted">{route.error}</p>
         : route.data && <>
-          <RouteMap segments={route.data.segments || []} />
+          <RouteMap segments={route.data.segments || []} gpsSamples={route.data.gps_samples} mode={route.data.mode} />
           <p className="mt-2 text-xs text-muted">{route.data.mode === 'road'
             ? 'GPS matched to the road network.'
-            : 'Recorded GPS points. Road matching is unavailable for this trip.'}</p>
+            : 'Showing recorded GPS points. Road matching is unavailable for this trip.'}</p>
         </>}
     </section>
     <dl className="grid gap-3">{rows.map(([label, value]) => <div className="flex justify-between gap-4 border-b border-rule/70 pb-2 text-sm" key={label}><dt className="text-muted">{label}</dt><dd className="text-right font-medium">{value}</dd></div>)}</dl>
