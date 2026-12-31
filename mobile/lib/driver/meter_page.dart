@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../data/models.dart';
 import '../design/kilo_ui.dart';
@@ -81,6 +82,8 @@ class MeterPage extends StatefulWidget {
 class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
   bool busy = false;
   bool _mapOnScreen = true;
+  OverlayEntry? _dropFeedback;
+  Timer? _dropFeedbackTimer;
   String error = '';
   MeterController get c => widget.controller;
 
@@ -104,10 +107,84 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _dropFeedbackTimer?.cancel();
+    _dropFeedback?.remove();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(c.hideMapLocation());
     super.dispose();
   }
+
+  Future<void> addOneDrop() => run(() async {
+    await c.oneDrop();
+    if (!mounted) return;
+    final count =
+        c.active?.chargeEvents
+            .where((event) => event['type'] == 'one_drop')
+            .length ??
+        0;
+    if (count == 0) return;
+    unawaited(HapticFeedback.mediumImpact());
+    _dropFeedbackTimer?.cancel();
+    _dropFeedback?.remove();
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        top: 0,
+        left: 16,
+        right: 16,
+        child: SafeArea(
+          child: IgnorePointer(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Semantics(
+                liveRegion: true,
+                child: Material(
+                  color: KiloColors.raised,
+                  elevation: 8,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: KiloColors.green),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const KIcon(
+                          KSymbol.check,
+                          color: KiloColors.green,
+                          size: 26,
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: KText(
+                            'OneDrop added',
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                        KText(
+                          '×$count',
+                          color: KiloColors.green,
+                          weight: FontWeight.w800,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _dropFeedback = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    _dropFeedbackTimer = Timer(const Duration(seconds: 2), () {
+      entry.remove();
+      _dropFeedback = null;
+    });
+  });
 
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
@@ -734,7 +811,7 @@ class _MeterPageState extends State<MeterPage> with WidgetsBindingObserver {
                         'OneDrop',
                         onTap: busy || !c.running || !trip.boarded
                             ? null
-                            : () => run(c.oneDrop),
+                            : addOneDrop,
                         color: KiloColors.amber,
                       ),
                     ],

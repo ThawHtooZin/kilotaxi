@@ -1,5 +1,6 @@
 <?php
 
+use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -19,6 +20,8 @@ return [
     */
 
     'default' => env('LOG_CHANNEL', 'stack'),
+
+    'request_performance' => env('LOG_REQUEST_PERFORMANCE', false),
 
     /*
     |--------------------------------------------------------------------------
@@ -51,6 +54,14 @@ return [
     */
 
     'channels' => [
+        'request_performance' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/request-performance.log'),
+            'level' => 'info',
+            'days' => 3,
+            'permission' => 0640,
+            'formatter' => JsonFormatter::class,
+        ],
 
         'stack' => [
             'driver' => 'stack',
