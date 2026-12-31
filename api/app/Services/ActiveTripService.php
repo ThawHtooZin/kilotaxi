@@ -81,29 +81,66 @@ class ActiveTripService
 
     public function savedRoute(Trip $trip): array
     {
-        $active = ActiveTrip::where('trip_id', $trip->id)->first();
-        if (! $active) {
-            return $trip->route_points ?? [];
+        $points = $trip->route_points ?? [];
+        if ($trip->submitted_route_hash !== null) {
+            return $points;
         }
 
-        $points = $trip->route_points ?? [];
-        foreach ($active->samples()->orderBy('sequence')->get() as $sample) {
-            $points[] = [
+        // Older completed trips can still have samples stored separately.
+        $active = ActiveTrip::where('trip_id', $trip->id)->first();
+
+        return $active ? $this->mergeRoute($active, $points, mergeNearby: false) : $points;
+    }
+
+    public function finalizeRoute(ActiveTrip $active, Trip $trip): void
+    {
+        $submitted = $trip->route_points ?? [];
+        $trip->submitted_route_hash = $this->submittedRouteHash($submitted);
+        $trip->route_points = $this->mergeRoute($active, $submitted, mergeNearby: true);
+        $trip->save();
+        $active->samples()->delete();
+    }
+
+    public function submittedRouteHash(array $points): string
+    {
+        $hash = hash_init('sha256');
+        foreach ($points as $point) {
+            hash_update($hash, json_encode([
+                (float) $point['lat'], (float) $point['lng'], (float) $point['accuracy'],
+                $point['time'], (bool) ($point['break_before'] ?? false),
+            ], JSON_THROW_ON_ERROR)."\n");
+        }
+
+        return hash_final($hash);
+    }
+
+    private function mergeRoute(ActiveTrip $active, array $submitted, bool $mergeNearby): array
+    {
+        $live = [];
+        foreach ($active->samples()->orderBy('sequence')->cursor() as $sample) {
+            $live[$sample->recorded_at->timestamp] = [
                 'lat' => $sample->latitude, 'lng' => $sample->longitude,
                 'accuracy' => $sample->accuracy_m ?? 10,
                 'time' => $sample->recorded_at->toISOString(),
             ];
         }
-        usort($points, fn (array $a, array $b): int => strtotime($a['time']) <=> strtotime($b['time']));
-        $unique = [];
-        foreach ($points as $point) {
+
+        $points = $live;
+        foreach ($submitted as $point) {
             $second = strtotime($point['time']);
-            if ($second !== false) {
-                $unique[$second] = $point;
+            if ($second === false || ($points[$second]['break_before'] ?? false)) {
+                continue;
+            }
+
+            $covered = isset($live[$second]) || ($mergeNearby && (isset($live[$second - 1]) || isset($live[$second + 1])));
+            if (! $covered || ($point['break_before'] ?? false)) {
+                $points[$second] = $point;
             }
         }
 
-        return array_values($unique);
+        ksort($points, SORT_NUMERIC);
+
+        return array_values($points);
     }
 
     public function batchRules(): array

@@ -181,10 +181,10 @@ class FleetService {
           .timeout(const Duration(seconds: 15));
       final state = await _decode(start);
       if (state['status'] == 'active') {
-        for (var offset = 0; offset < trip.liveSamples.length; offset += 2000) {
-          final end = (offset + 2000 < trip.liveSamples.length)
-              ? offset + 2000
-              : trip.liveSamples.length;
+        const batchSize = 2000;
+        var offset = 0;
+        while (trip.liveSamples.length - offset > batchSize) {
+          final end = offset + batchSize;
           final batch = await http
               .post(
                 _uri(base, '/driver/active-trips/${trip.id}/samples'),
@@ -199,9 +199,12 @@ class FleetService {
               )
               .timeout(const Duration(seconds: 15));
           await _decode(batch);
+          offset = end;
         }
+        submission['samples'] = trip.liveSamples.sublist(offset);
+      } else {
+        submission.remove('samples');
       }
-      submission.remove('samples');
     }
     final response = await http
         .post(

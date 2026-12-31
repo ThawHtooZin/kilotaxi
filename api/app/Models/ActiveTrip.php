@@ -23,6 +23,11 @@ class ActiveTrip extends Model
         return $this->belongsTo(Driver::class)->withTrashed();
     }
 
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
+    }
+
     public function samples(): HasMany
     {
         return $this->hasMany(LocationSample::class);

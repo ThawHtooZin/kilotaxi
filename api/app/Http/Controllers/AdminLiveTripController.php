@@ -26,6 +26,7 @@ class AdminLiveTripController extends Controller
 
     public function route(Request $request, ActiveTrip $activeTrip): JsonResponse
     {
+        abort_if($activeTrip->trip_id !== null && $activeTrip->trip()->onlyTrashed()->exists(), 404);
         $data = $request->validate(['after' => ['sometimes', 'integer', 'min:0']]);
         $samples = $activeTrip->samples()->when(isset($data['after']), fn ($query) => $query->where('sequence', '>', $data['after']))
             ->orderBy('sequence')->get();

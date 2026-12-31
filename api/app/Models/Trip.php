@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Trip extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     public function toArray(): array
     {
@@ -20,7 +21,7 @@ class Trip extends Model
         return $data;
     }
 
-    protected $hidden = ['route_points'];
+    protected $hidden = ['route_points', 'submitted_route_hash', 'deleted_at'];
 
     protected $fillable = [
         'driver_id', 'client_id', 'started_at', 'ended_at', 'distance_m',

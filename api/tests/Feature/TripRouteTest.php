@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActiveTrip;
 use App\Models\Driver;
 use App\Models\Trip;
 use App\Models\User;
@@ -89,5 +90,22 @@ class TripRouteTest extends TestCase
         $failed = true;
         $this->getJson($path, $headers)->assertOk()->assertJsonPath('mode', 'gps')
             ->assertJsonPath('reason', 'matching_unavailable');
+    }
+
+    public function test_a_previously_completed_trip_can_still_read_separately_stored_samples(): void
+    {
+        config(['services.osrm.url' => null]);
+        $trip = $this->trip();
+        $active = ActiveTrip::factory()->create([
+            'driver_id' => $trip->driver_id, 'client_id' => $trip->client_id, 'trip_id' => $trip->id, 'status' => 'ended',
+        ]);
+        $sample = $active->samples()->create([
+            'sequence' => 1, 'latitude' => 16.805, 'longitude' => 96.155,
+            'recorded_at' => '2026-12-20 01:00:05',
+        ]);
+
+        $this->getJson('/api/v1/admin/trips/'.$trip->id.'/route', $this->adminHeaders())
+            ->assertOk()->assertJsonPath('gps_samples.0.1.lat', 16.805);
+        $this->assertModelExists($sample);
     }
 }

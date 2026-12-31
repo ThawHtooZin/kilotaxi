@@ -7,6 +7,7 @@ use App\Models\FarePreset;
 use App\Models\FleetSetting;
 use App\Models\Trip;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -229,14 +230,65 @@ class AdminFleetController extends Controller
     public function trips(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
+            ...$this->tripFilters($request),
             'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $throughId = (int) Trip::withTrashed()->max('id');
+        $trips = $this->matchingTrips($data)->where('id', '<=', $throughId)
+            ->with('driver:id,name,registration,archived_registration,profile_photo_path')
+            ->latest('ended_at')->orderByDesc('id')->paginate(20);
+
+        return response()->json([...$trips->toArray(), 'through_id' => $throughId]);
+    }
+
+    public function deleteTrip(Trip $trip): JsonResponse
+    {
+        return response()->json(['deleted' => Trip::query()->whereKey($trip->id)->delete()]);
+    }
+
+    public function deleteTrips(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            ...$this->tripFilters($request),
+            'mode' => ['required', Rule::in(['selected', 'filtered'])],
+            'ids' => ['required_if:mode,selected', 'prohibited_if:mode,filtered', 'array', 'min:1'],
+            'ids.*' => ['integer', 'min:1', 'distinct'],
+            'expected_count' => ['required_if:mode,filtered', 'prohibited_if:mode,selected', 'integer', 'min:1'],
+            'through_id' => ['required_if:mode,filtered', 'prohibited_if:mode,selected', 'integer', 'min:1'],
+        ]);
+
+        if ($data['mode'] === 'selected') {
+            return response()->json(['deleted' => Trip::query()->whereIntegerInRaw('id', $data['ids'])->delete()]);
+        }
+
+        abort_unless(filled($data['search'] ?? null) || isset($data['status']) || isset($data['from']) || isset($data['to']),
+            422, 'Set a search, status, or date filter before deleting all matches.');
+
+        $deleted = DB::transaction(function () use ($data) {
+            $deleted = $this->matchingTrips($data)->where('id', '<=', $data['through_id'])->delete();
+            abort_unless($deleted === (int) $data['expected_count'], 409, 'The matching trips changed. Select the trips again.');
+
+            return $deleted;
+        });
+
+        return response()->json(['deleted' => $deleted]);
+    }
+
+    private function tripFilters(Request $request): array
+    {
+        return [
+            'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(['completed', 'cancelled'])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
-        ]);
+        ];
+    }
+
+    private function matchingTrips(array $data): Builder
+    {
         $search = $data['search'] ?? '';
-        $trips = Trip::query()->with('driver:id,name,registration,archived_registration,profile_photo_path')
+
+        return Trip::query()
             ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($data['from'] ?? null, fn ($query, $date) => $query->where('ended_at', '>=', CarbonImmutable::parse($date, 'Asia/Yangon')->utc()))
             ->when($data['to'] ?? null, fn ($query, $date) => $query->where('ended_at', '<', CarbonImmutable::parse($date, 'Asia/Yangon')->addDay()->utc()))
@@ -245,10 +297,7 @@ class AdminFleetController extends Controller
                     $query->where('name', 'like', "%$search%")->orWhere('registration', 'like', "%$search%");
                 })->orWhere('driver_name', 'like', "%$search%")
                     ->orWhere('driver_registration', 'like', "%$search%");
-            }))
-            ->latest('ended_at')->paginate(20);
-
-        return response()->json($trips);
+            }));
     }
 
     public function trip(Trip $trip): JsonResponse

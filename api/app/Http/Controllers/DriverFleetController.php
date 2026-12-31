@@ -188,7 +188,7 @@ class DriverFleetController extends Controller
         $driver = $request->user();
 
         return DB::transaction(function () use ($data, $driver, $commission) {
-            $trip = $driver->trips()->firstOrCreate(['client_id' => $data['client_id']], $data);
+            $trip = $driver->trips()->withTrashed()->firstOrCreate(['client_id' => $data['client_id']], $data);
 
             if (! $trip->wasRecentlyCreated) {
                 $existing = $trip->only([
@@ -202,7 +202,12 @@ class DriverFleetController extends Controller
                     }
                 }
                 $incoming = array_intersect_key($data, $existing);
-                if ($existing != $incoming
+                $sameRoute = true;
+                if ($trip->submitted_route_hash !== null) {
+                    $sameRoute = $trip->submitted_route_hash === app(ActiveTripService::class)->submittedRouteHash($data['route_points']);
+                    unset($existing['route_points'], $incoming['route_points']);
+                }
+                if (! $sameRoute || $existing != $incoming
                     || $trip->started_at->utc()->format('Y-m-d H:i:s') !== $data['started_at']
                     || $trip->ended_at->utc()->format('Y-m-d H:i:s') !== $data['ended_at']) {
                     return response()->json(['message' => 'This trip identifier already has different data.'], 409);

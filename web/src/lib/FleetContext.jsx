@@ -67,15 +67,19 @@ export function FleetProvider({ children }) {
     }
   }
 
+  function refresh() {
+    setRevision((current) => current + 1)
+  }
+
   async function mutate(path, method, body) {
     if (!session?.token) throw new Error('Sign in to continue.')
     const result = await request(path, { method, body, token: session.token })
-    setRevision((current) => current + 1)
+    refresh()
     return result
   }
 
   return <FleetContext.Provider value={{
-    session, checkingSession, authMessage, login, logout, mutate, revision,
+    session, checkingSession, authMessage, login, logout, mutate, refresh, revision,
   }}>{children}</FleetContext.Provider>
 }
 

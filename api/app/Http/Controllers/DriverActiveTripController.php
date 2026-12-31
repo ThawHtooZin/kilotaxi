@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActiveTrip;
+use App\Models\Trip;
 use App\Services\ActiveTripService;
 use App\Services\TripChargeService;
 use Carbon\Carbon;
@@ -28,6 +29,7 @@ class DriverActiveTripController extends Controller
     public function recordedSamples(Request $request, string $clientId): JsonResponse
     {
         $trip = $request->user()->activeTrips()->where('client_id', $clientId)->firstOrFail();
+        abort_if($trip->trip_id !== null && $trip->trip()->onlyTrashed()->exists(), 404);
         $data = $request->validate(['after' => ['sometimes', 'date']]);
         $samples = $trip->samples()->when(isset($data['after']), fn ($query) => $query->where('recorded_at', '>=', Carbon::parse($data['after'])->utc()->format('Y-m-d H:i:s')))
             ->orderBy('sequence')->get(['sequence', 'latitude', 'longitude', 'accuracy_m', 'recorded_at']);
@@ -60,8 +62,12 @@ class DriverActiveTripController extends Controller
                 $this->charges->verifyReplay($trip, $batch['charge_events'] ?? []);
             }
             $response = $fleet->submitTrip($request);
-            if ($response->isSuccessful()) {
-                $trip->update(['status' => 'ended', 'ended_at' => now(), 'trip_id' => $response->getData(true)['id']]);
+            if ($response->isSuccessful() && $trip->status === 'active') {
+                $completed = Trip::withTrashed()->findOrFail($response->getData(true)['id']);
+                if (! $completed->trashed()) {
+                    $this->trips->finalizeRoute($trip, $completed);
+                }
+                $trip->update(['status' => 'ended', 'ended_at' => now(), 'trip_id' => $completed->id]);
             }
 
             return $response;

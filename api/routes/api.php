@@ -40,7 +40,9 @@ Route::prefix('v1')->group(function () {
         Route::patch('/drivers/{driver}', [AdminFleetController::class, 'updateDriver']);
         Route::delete('/drivers/{driver}', [AdminFleetController::class, 'deleteDriver']);
         Route::get('/trips', [AdminFleetController::class, 'trips']);
+        Route::post('/trips/bulk-delete', [AdminFleetController::class, 'deleteTrips']);
         Route::get('/trips/{trip}', [AdminFleetController::class, 'trip']);
+        Route::delete('/trips/{trip}', [AdminFleetController::class, 'deleteTrip']);
         Route::get('/trips/{trip}/route', [TripRouteController::class, 'show'])->middleware('throttle:20,1');
         Route::get('/fares', [AdminFleetController::class, 'fares']);
         Route::post('/fares', [AdminFleetController::class, 'createFare']);
